@@ -228,3 +228,9 @@ input[type=date].field::-webkit-date-and-time-value{text-align:left;margin:0}
 .actrow:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:8px}
 .actrow:active{opacity:.6}
 .actrow .actchev{flex:none;align-self:center;color:var(--ink-muted);display:flex}
+
+/* eating-out estimate */
+.eatgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.eatgrid span{display:flex;flex-direction:column;gap:2px;background:var(--surface-page);border-radius:12px;padding:10px 8px;font-size:0.7647rem;color:var(--ink-muted);text-align:center}
+.eatgrid b{font-size:1rem;color:var(--ink);font-weight:600}
+@media (max-width:360px){.eatgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}

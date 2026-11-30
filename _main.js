@@ -7,7 +7,7 @@ const BASE_PARTS = [['Flights',''],['Stay',''],['Package holiday',''],['Days out
 const SHORT_PARTS = [['Travel',''],['Stay',''],['Dinner',''],['Tickets',''],['Spending money','']];
 const PART_DEF = {'Travel':[21,'me',true],'Dinner':[3,'split',true],'Tickets':[7,'me',false],'Flights':[150,'me',true],'Stay':[100,'partner',true],'Package holiday':[120,'split',false],'Days out':[40,'me',false],'Spending money':[2,'partner',true]};
 const partDue = (name,start) => { const d=iso(addDays(D(start),-((PART_DEF[name]||[14])[0]))); return d<iso(TODAY)?iso(addDays(TODAY,7)):d; };
-const PLACES = ['Lisbon','Barcelona','Copenhagen','Rome'];
+const PLACES = ['Lisbon','Prague','Copenhagen','Madeira'];
 const SPLIT_COLS = ['var(--brass)','var(--brass-deep)','var(--brass-light)','var(--brass-darkest)'];
 const I = (d,s=20,w=2.2)=>`<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 const IC = {pen:'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',back:'M15 18l-6-6 6-6',plus:'M12 5v14M5 12h14',close:'M6 6l12 12M18 6L6 18',warn:'M12 8v5M12 16.5v.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',bulb:'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z',tick:'M5 12.5l4.5 4.5L19 7.5',chev:'M9 6l6 6-6 6',lock:'M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3',refresh:'M21 12a9 9 0 1 1-3-6.7M21 4v5h-5',trips:'M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M4 7h16v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM9 11v6M15 11v6',act:'M3 12h4l3-7 4 14 3-7h4',you:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6',share:'M12 3v12M7 8l5-5 5 5M5 14v6h14v-6',gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',mail:'M3 6h18v12H3zM3 7l9 6 9-6',home:'M3 11l9-7 9 7M5 10v10h14V10'};
@@ -90,6 +90,17 @@ function suggest(p,freq){ const rem=Math.max(0,p.cost-p.saved), n=Math.max(1,pay
   const dl=depLeft(p); if(dl&&D(p.depositDue)>TODAY) a=Math.max(a,Math.ceil(dl/Math.max(1,payDates(freq,p.depositDue).length)));
   return Math.max(1,a); }
 const PILL=(k,t,tick)=>`<span class="pill pill-${k}">${tick?I(IC.tick,13,3):''}${t}</span>`;
+function eatCard(P){
+  const c=cityCosts(P.place), sp=P.parts.findIndex(p=>p.on&&p.name==='Spending money'); if(!c||sp<0) return '';
+  const st=P.eat||'mid', ppl=P.withPartner&&!P.surprise?2:(P.surprise?2:1), days=Math.max(1,+P.nights||1), day=dayCost(c,st), total=day*ppl*days;
+  const f=n=>'£'+(n<10?n.toFixed(2).replace(/\.00$/,''):Math.round(n));
+  return `<div class="card eat" style="display:flex;flex-direction:column;gap:12px"><div class="row" style="gap:12px">${partIcon('Spending money')}<div class="col"><span class="b">Eating and drinking in ${esc(c.name)}</span><span class="cap muted">Typical prices right now</span></div></div>
+  <div class="eatgrid"><span><b>${f(c.coffee)}</b>Coffee</span><span><b>${f(c.beer)}</b>Beer</span><span><b>${f(c.lunch)}</b>Cheap lunch</span><span><b>${f(c.dinner2)}</b>Dinner for two</span></div>
+  <div class="seg" role="group" aria-label="How you like to eat">${[['lo','Budget'],['mid','Mid-range'],['hi','Lavish']].map(([k,l])=>`<button data-eat="${k}" aria-pressed="${st===k}">${l}</button>`).join('')}</div>
+  <div class="row" style="justify-content:space-between;align-items:baseline"><span class="sm"><b>About ${money(day)} a day</b> each</span><span class="sm muted">${money(total)} for ${days} day${days===1?'':'s'}${ppl>1?' for two':''}</span></div>
+  ${+P.parts[sp].cost===total?`<span class="cap ok row" style="gap:6px">${I(IC.tick,14,3)} Set as your spending money</span>`:`<button class="btn s" data-eatuse="${total}" data-eati="${sp}">Use ${money(total)} for spending money</button>`}
+  <span class="cap muted">Bagsy’s estimate from Numbeo’s crowd-sourced prices, ${COST_CHECKED}. Covers food and drink, not shopping or days out.</span></div>`;
+}
 function status(p){
   if(p.saved>=p.cost) return {txt:'Packed',k:'ok'};
   const dl=depLeft(p);
@@ -450,6 +461,7 @@ function planView(){
     const chosen=P.parts.filter(p=>p.on), tot=chosen.reduce((s,p)=>s+(+p.cost||0),0), wk=Math.max(1,weeksTo(P.start));
     body=`<div style="padding:4px 8px 0"><h1>What does the trip need?</h1><p class="muted" style="margin:6px 0 0">Pick the parts and give each a rough cost. You can change them later.</p></div>
     <div class="tiles">${P.parts.map((p,i)=>`<div class="tile ${p.on?'on':''}">${partIcon(p.name).replace('class="ico img"',`class="ico img" style="opacity:${p.on?1:.55}"`)}${p.on?`<span class="chk" aria-hidden="true">${I(IC.tick,14,3)}</span>`:''}<label class="b" for="cost${i}" style="min-height:40px;line-height:1.25">${esc(p.name)}</label>${p.on?`<div class="money" style="margin-top:auto"><span class="b muted">£</span><input id="cost${i}" inputmode="numeric" data-cost="${i}" value="${p.cost}" placeholder="0" aria-label="${esc(p.name)} cost"></div><button class="link" style="padding:4px 0 0;font-size:0.7647rem;align-self:flex-start" data-toggle="${i}">Remove</button>`:`<button class="btn s sec" style="margin-top:auto" data-toggle="${i}">${I(IC.plus,14,2.6)} Add</button>`}</div>`).join('')}</div>
+    ${eatCard(P)}
     ${P.adding?`<div class="card" style="display:flex;flex-direction:column;gap:10px"><label class="b" for="newName">Your own part</label><input id="newName" class="field" placeholder="Insurance, a big dinner…"><div class="money"><span class="b muted">£</span><input id="newCost" inputmode="numeric" placeholder="Rough cost"></div><button class="btn s" data-act="addPlanPart">Add part</button></div>`:`<button class="dash" data-act="adding">${I(IC.plus,16,2.4)} Add your own part</button>`}
     <div class="notice">${I(IC.bulb,20,2)}<span>Flights and hotel booked as one deal? Add <b>Package holiday</b> instead, and split it between you on the next step. A rough cost is fine for now; you can change it later.</span></div>`;
     bottom=`<div class="row" style="align-items:baseline;justify-content:space-between"><span class="muted">Trip total · ${chosen.length} part${chosen.length===1?'':'s'}</span><span style="font-size:1.8824rem;font-weight:700;letter-spacing:-.03em" id="planTotal">${money(tot)}</span></div>
@@ -777,6 +789,8 @@ document.addEventListener('click',async e=>{
   if(ds.gopart){ const [tid,pid]=ds.gopart.split('|'); UI.screen={name:'trip',id:tid}; render(); view.scrollTop=0; const t=trip(tid), p=t&&t.parts.find(x=>x.id===pid); if(!p) return; ds.part=pid; }
   if(ds.part){ const t=trip(UI.screen.id), p=t.parts.find(x=>x.id===ds.part); sheet={type:'saving',trip:t.id,part:p.id,draft:{method:p.method==='none'?'pot':p.method,freq:p.freq,amt:p.amt,into:p.into,checks:p.checks,name:p.name,cost:p.cost,due:p.due,owner:ownerKey(t,p),depOn:p.deposit>0,dep:p.deposit||'',depDue:p.depositDue||iso(addDays(TODAY,14))}}; renderLayer(); return; }
   if(ds.log){ const t=trip(ds.log); const pick=ds.for||(t.parts.find(x=>ownerKey(t,x)===(ds.who||user.id)&&x.saved<x.cost)||{}).id; sheet={type:'log',trip:t.id,draft:{part:pick,amt:ds.amt0?Math.round(+ds.amt0*100)/100:''}}; renderLayer(); return; }
+  if(ds.eat&&plan){ plan.eat=ds.eat; render(); return; }
+  if(ds.eatuse&&plan){ plan.parts[+ds.eati].cost=String(ds.eatuse); render(); return; }
   if(ds.lpart){ sheet.draft.part=ds.lpart; renderLayer(); return; }
   if(ds.lq){ sheet.draft.amt=+ds.lq; renderLayer(); return; }
   if(ds.method){ sheet.draft.method=ds.method; renderLayer(); return; }
