@@ -1,4 +1,4 @@
-window.BAGSY_VERSION='26b65928';
+window.BAGSY_VERSION='3aa83c8a';
 {
 /* ---------- trip-type scenes: soft 3D illustrations, one per kind of trip ---------- */
 const PLACE_KIND = {lisbon:'coast',lisboa:'coast',barcelona:'coast',copenhagen:'city','københavn':'city',rome:'city',roma:'city',paris:'city',london:'city','new york':'city',tokyo:'city',berlin:'city',amsterdam:'city',bruges:'city',porto:'coast',madrid:'city',milan:'city',florence:'city',athens:'coast',nice:'coast',santorini:'coast',ibiza:'tropical',mallorca:'coast',bali:'tropical',cancun:'tropical',maldives:'tropical',dubai:'desert',marrakech:'desert',cairo:'desert',zermatt:'mountains',chamonix:'mountains',innsbruck:'mountains',reykjavik:'snow',cotswolds:'countryside',tuscany:'countryside',provence:'countryside',lapland:'snow',rovaniemi:'snow',tromsø:'snow',tromso:'snow','val thorens':'snow',courchevel:'snow',verbier:'snow','st anton':'snow',niseko:'snow',whistler:'snow','lake como':'lakes',como:'lakes','lake garda':'lakes',garda:'lakes',annecy:'lakes',lucerne:'lakes',luzern:'lakes',geneva:'lakes',bled:'lakes',hallstatt:'lakes','lake district':'lakes',windermere:'lakes',tenerife:'coast',lanzarote:'coast',crete:'coast',algarve:'coast',dubrovnik:'coast',split:'coast',phuket:'tropical',thailand:'tropical',mauritius:'tropical',barbados:'tropical',jamaica:'tropical','sri lanka':'tropical',prague:'city',vienna:'city',budapest:'city',seville:'city',krakow:'city',edinburgh:'city',petra:'desert',jordan:'desert','abu dhabi':'desert',wadi:'desert',scotland:'countryside',devon:'countryside',cornwall:'coast',dordogne:'countryside',yorkshire:'countryside'};
@@ -171,8 +171,9 @@ function av(key,s=40,t){
     /* two people on one trip never share a colour: the other person shows their next one */
     if(t&&key!==user.id){ const mine=bagOf(user.id,me().avatar); if(mine.col===b.col) b={...b,col:COL_ORDER[(COL_ORDER.indexOf(b.col)+1)%COL_ORDER.length]}; }
     return `<span class="av bag" style="width:${s}px;height:${s}px">${bagImg(b.bag,b.col,s)}</span>`; }
-  const nm = t ? (t.partnerName||'?') : '?';   // invited but not joined yet: their initial in a dashed ring
-  return `<span class="av I" style="width:${s}px;height:${s}px;font-size:${Math.round(s*.4)}px" aria-hidden="true">${esc((nm||'?')[0].toUpperCase())}</span>`;
+  const nm = t ? (t.partnerName||'?') : '?';   // invited but not joined yet: a stand-in bag, never in your colour, until they pick their own
+  let b=bagOf('partner:'+nm,null); try{ const mine=bagOf(user.id,me().avatar); if(mine.col===b.col) b={...b,col:COL_ORDER[(COL_ORDER.indexOf(b.col)+1)%COL_ORDER.length]}; if(mine.bag===b.bag) b={...b,bag:BAGS[(BAGS.indexOf(b.bag)+1)%BAGS.length]}; }catch(e){}
+  return `<span class="av bag" style="width:${s}px;height:${s}px">${bagImg(b.bag,b.col,s)}</span>`;
 }
 
 /* ---------- rendering ---------- */
@@ -994,7 +995,7 @@ document.addEventListener('change',e=>{
   if(t.id==='start'&&plan) fixDues();
   if(t.dataset.cost!==undefined&&plan) render();
 });
-document.addEventListener('scroll',e=>{ const r=e.target; if(!r||r.id!=='ideaRow'||!find) return; const w=(r.firstElementChild||{}).offsetWidth||1; const i=Math.round(r.scrollLeft/(w+12)); if(i!==find.card){ find.card=i; document.querySelectorAll('.idots span').forEach((d,k)=>d.classList.toggle('on',k===i)); } },true);
+
 document.addEventListener('toggle',e=>{ if(e.target.id==='pdet'&&sheet) sheet.open=e.target.open; },true);
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&sheet&&sheet.type!=='onboard'){ sheet=null; renderLayer(); }

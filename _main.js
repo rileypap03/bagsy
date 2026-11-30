@@ -130,8 +130,9 @@ function av(key,s=40,t){
     /* two people on one trip never share a colour: the other person shows their next one */
     if(t&&key!==user.id){ const mine=bagOf(user.id,me().avatar); if(mine.col===b.col) b={...b,col:COL_ORDER[(COL_ORDER.indexOf(b.col)+1)%COL_ORDER.length]}; }
     return `<span class="av bag" style="width:${s}px;height:${s}px">${bagImg(b.bag,b.col,s)}</span>`; }
-  const nm = t ? (t.partnerName||'?') : '?';   // invited but not joined yet: their initial in a dashed ring
-  return `<span class="av I" style="width:${s}px;height:${s}px;font-size:${Math.round(s*.4)}px" aria-hidden="true">${esc((nm||'?')[0].toUpperCase())}</span>`;
+  const nm = t ? (t.partnerName||'?') : '?';   // invited but not joined yet: a stand-in bag, never in your colour, until they pick their own
+  let b=bagOf('partner:'+nm,null); try{ const mine=bagOf(user.id,me().avatar); if(mine.col===b.col) b={...b,col:COL_ORDER[(COL_ORDER.indexOf(b.col)+1)%COL_ORDER.length]}; if(mine.bag===b.bag) b={...b,bag:BAGS[(BAGS.indexOf(b.bag)+1)%BAGS.length]}; }catch(e){}
+  return `<span class="av bag" style="width:${s}px;height:${s}px">${bagImg(b.bag,b.col,s)}</span>`;
 }
 
 /* ---------- rendering ---------- */
@@ -953,7 +954,7 @@ document.addEventListener('change',e=>{
   if(t.id==='start'&&plan) fixDues();
   if(t.dataset.cost!==undefined&&plan) render();
 });
-document.addEventListener('scroll',e=>{ const r=e.target; if(!r||r.id!=='ideaRow'||!find) return; const w=(r.firstElementChild||{}).offsetWidth||1; const i=Math.round(r.scrollLeft/(w+12)); if(i!==find.card){ find.card=i; document.querySelectorAll('.idots span').forEach((d,k)=>d.classList.toggle('on',k===i)); } },true);
+
 document.addEventListener('toggle',e=>{ if(e.target.id==='pdet'&&sheet) sheet.open=e.target.open; },true);
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&sheet&&sheet.type!=='onboard'){ sheet=null; renderLayer(); }
