@@ -95,6 +95,7 @@ figure:has(>.phone){container-type:inline-size}
 .bags-lab{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--ink-muted,#5E636A)}
 .gap2{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (max-width:860px){.gap2{grid-template-columns:1fr}}
+.phones.pair>figure{transform:none!important}
 </style>
 </head>
 <body>
@@ -193,8 +194,8 @@ figure:has(>.phone){container-type:inline-size}
   <h2>The details that make it feel like a product</h2>
   <div class="two" style="margin-top:28px">
     <div>
-      <div class="bags" style="display:grid;gap:20px"><div><p class="bags-lab">Pick a bag</p><img src="img/bags-pick.png" alt="Eight luggage characters, each with a different strap colour: suitcase, backpack, duffel, hatbox, trunk, tote, satchel and bum bag" loading="lazy"></div><div><p class="bags-lab">Pick a strap colour</p><img src="img/bags-straps.png" alt="The backpack in six strap colours: mustard, terracotta, sage, blue, pink and navy" loading="lazy"></div></div>
-      <p class="muted" style="margin-top:14px;font-size:15px">Eight bags, six strap colours, and two people on a trip never get the same colour.</p>
+      <div class="phones pair" style="margin:0;grid-template-columns:repeat(2,minmax(0,1fr))"><figure><div class="phone"><img src="img/pick1.jpg" alt="Picking a bag: eight luggage characters, with the trunk selected" loading="lazy"></div></figure><figure><div class="phone"><img src="img/pick2.jpg" alt="Changing the strap colour to sage: every bag in the picker turns green" loading="lazy"></div></figure></div>
+      <p class="muted" style="margin-top:14px;font-size:15px">Pick a bag, then a strap colour. Two people on a trip never show the same colour.</p>
     </div>
     <div>
       <div class="strip"><img src="img/scenes.jpg" alt="Eight soft 3D scenes: coast, city, mountains, countryside, tropical, desert, snow and lakes" loading="lazy"></div>
