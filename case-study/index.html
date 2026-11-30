@@ -92,6 +92,7 @@ figure:has(>.phone){container-type:inline-size}
 .phone{position:relative;padding:3.2cqw!important;border-radius:17cqw!important;overflow:visible!important;background:linear-gradient(150deg,#4a4c50 0%,#151618 22%,#0b0b0c 60%,#2b2c2f 100%)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 0 0 1px rgba(0,0,0,.6),0 40px 70px -30px rgba(17,18,20,.55),0 18px 30px -12px rgba(17,18,20,.3)!important}
 .phone img{border-radius:14cqw;background:#000}
 .phone::after{content:"";position:absolute;left:50%;top:6.5cqw;width:20cqw;height:4.5cqw;transform:translateX(-50%);border-radius:999px;background:#000;z-index:2;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+.bags-lab{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--ink-muted,#5E636A)}
 </style>
 </head>
 <body>
@@ -105,7 +106,7 @@ figure:has(>.phone){container-type:inline-size}
     <div><dt>My role</dt><dd>Design lead and product owner</dd></div>
     <div><dt>The team</dt><dd>Me, with Claude as designer and engineer</dd></div>
     <div><dt>What shipped</dt><dd>Installable app on iPhone and Android</dd></div>
-    <div><dt>Status</dt><dd>In use by Ines and me</dd></div>
+    <div><dt>Status</dt><dd>In use, and being tested by friends and family</dd></div>
   </dl>
   <div class="phones">
     <figure><div class="phone"><img src="img/trips.jpg" alt="Bagsy Trips tab showing an upcoming trip to Tenerife with savings progress" loading="eager"></div></figure>
@@ -190,7 +191,7 @@ figure:has(>.phone){container-type:inline-size}
   <h2>The details that make it feel like a product</h2>
   <div class="two" style="margin-top:28px">
     <div>
-      <div class="bags"><img src="img/bags.png" alt="Eight cream luggage characters with mustard straps: suitcase, backpack, duffel, hatbox, trunk, tote, satchel and bum bag" loading="lazy"></div>
+      <div class="bags" style="display:grid;gap:20px"><div><p class="bags-lab">Pick a bag</p><img src="img/bags-pick.png" alt="Eight luggage characters, each with a different strap colour: suitcase, backpack, duffel, hatbox, trunk, tote, satchel and bum bag" loading="lazy"></div><div><p class="bags-lab">Pick a strap colour</p><img src="img/bags-straps.png" alt="The backpack in six strap colours: mustard, terracotta, sage, blue, pink and navy" loading="lazy"></div></div>
       <p class="muted" style="margin-top:14px;font-size:15px">Eight bags, six strap colours, and two people on a trip never get the same colour.</p>
     </div>
     <div>
@@ -208,12 +209,12 @@ figure:has(>.phone){container-type:inline-size}
 <section class="wrap">
   <div class="two">
     <div>
-      <h2>What it shows about design teams</h2>
-      <p class="quote">The work moves from making things to deciding what's good enough, and saying no quickly.</p>
+      <h2>What I took from it</h2>
+      <p class="quote">I didn't do less design work. I did different work.</p>
     </div>
     <div>
-      <p>With AI as the team, a design leader's job doesn't shrink. It concentrates. Setting guardrails up front, judging real screens on a real phone, and catching what's plausible but wrong were the parts that mattered.</p>
-      <p>Making things got cheap, so the scarce skills were taste, clear principles, and knowing which trade-offs touch trust. That's where I'd expect design teams to be heading too.</p>
+      <p>Most of my time went on three things: setting up the design system before anything was built, checking every change on my own phone, and catching things that looked fine but weren't, like prices showing in dollars or a heart button that didn't do anything.</p>
+      <p>It's close to how I run a team. Agree the principles and the shared kit early, review real work rather than mock-ups, and spend my own time on the decisions that affect whether people trust the product.</p>
       <p class="muted">Where it could go: a share of booking commissions if people book through it. Bagsy itself stays free because it never touches money.</p>
     </div>
   </div>
@@ -222,7 +223,7 @@ figure:has(>.phone){container-type:inline-size}
 <section class="wrap">
   <h2>What's next</h2>
   <div class="next">
-    <div class="tile"><span class="no">01</span><h3>More couples</h3><p>Get 5 to 10 couples using it and learn where it breaks for people who aren't me.</p></div>
+    <div class="tile"><span class="no">01</span><h3>Honest feedback</h3><p>I've added a “Send feedback” button and asked friends and family two things: would they actually use it, and where did they get stuck.</p></div>
     <div class="tile"><span class="no">02</span><h3>Decide together</h3><p>Both people like or pass on ideas, and a match becomes the trip.</p></div>
     <div class="tile"><span class="no">03</span><h3>Ideas inside each part</h3><p>Restaurants for the dinner budget, days out for the tickets part, once you know where you're going.</p></div>
   </div>
