@@ -190,7 +190,7 @@ input[type=date].field::-webkit-date-and-time-value{text-align:left;margin:0}
 /* intro cards */
 .intro{min-height:100%;box-sizing:border-box;display:flex;flex-direction:column;padding:12px 16px calc(24px + env(safe-area-inset-bottom))}
 .introart{margin-top:16px;height:min(330px,40vh);border-radius:24px;position:relative;overflow:hidden;flex:none;box-sizing:border-box}
-.introart .card{box-shadow:0 2px 12px rgba(17,18,20,.05)}
+.introart .card{box-shadow:var(--shadow-card)}
 .introdots{display:flex;justify-content:center;gap:6px;padding:20px 0}
 .introdots span{width:6px;height:6px;border-radius:3px;background:#C9CDCB;transition:width .3s cubic-bezier(.22,1,.36,1)}
 .introdots span.on{width:20px;background:var(--ink)}
