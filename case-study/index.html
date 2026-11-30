@@ -30,7 +30,7 @@ h1{font-size:clamp(40px,6vw,72px);line-height:1.02;letter-spacing:-.04em;font-we
 
 .phones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;align-items:start;margin:40px 0 0}
 .phone{border-radius:34px;overflow:hidden;background:#fff;box-shadow:0 30px 60px -20px rgba(17,18,20,.25),0 0 0 1px rgba(17,18,20,.06)}
-.phones .phone:nth-child(2){transform:translateY(40px)}
+.phones>figure:nth-child(2){transform:translateY(40px)}
 figure{margin:0}
 figcaption{font-size:14px;color:var(--muted);margin-top:14px;line-height:1.45}
 
@@ -81,17 +81,17 @@ footer{padding:96px 0 64px;color:var(--muted);font-size:14px}
   .decision{grid-template-columns:minmax(0,1fr);gap:8px}
   .phones,.finder{grid-template-columns:repeat(3,minmax(220px,1fr));overflow-x:auto;padding-bottom:12px;scroll-snap-type:x mandatory}
   .phones>*,.finder>*{scroll-snap-align:start}
-  .phones .phone:nth-child(2){transform:none}
+  .phones>figure:nth-child(2){transform:none}
   section{padding-top:72px}
 }
 section.wrap{padding-top:96px}
 .band section.wrap{padding-top:0}
 footer.wrap{padding-top:96px;padding-bottom:64px}
 @media (max-width:860px){section.wrap{padding-top:72px}.band section.wrap{padding-top:0}footer.wrap{padding-top:72px}}
-.phone{position:relative;padding:7px;border-radius:40px;background:linear-gradient(150deg,#4a4c50 0%,#151618 22%,#0b0b0c 60%,#2b2c2f 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 30px 60px -20px rgba(17,18,20,.35)}
-.phone img{border-radius:33px}
-.phone::after{content:"";position:absolute;left:50%;top:calc(7px + 1.2%);transform:translateX(-50%);width:30%;height:4%;border-radius:999px;background:#000}
-.phone{aspect-ratio:auto}
+figure:has(>.phone){container-type:inline-size}
+.phone{position:relative;padding:3.2cqw!important;border-radius:17cqw!important;overflow:visible!important;background:linear-gradient(150deg,#4a4c50 0%,#151618 22%,#0b0b0c 60%,#2b2c2f 100%)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 0 0 1px rgba(0,0,0,.6),0 40px 70px -30px rgba(17,18,20,.55),0 18px 30px -12px rgba(17,18,20,.3)!important}
+.phone img{border-radius:14cqw;background:#000}
+.phone::after{content:"";position:absolute;left:50%;top:6.5cqw;width:20cqw;height:4.5cqw;transform:translateX(-50%);border-radius:999px;background:#000;z-index:2;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
 </style>
 </head>
 <body>
@@ -108,9 +108,9 @@ footer.wrap{padding-top:96px;padding-bottom:64px}
     <div><dt>Status</dt><dd>In use by Ines and me</dd></div>
   </dl>
   <div class="phones">
-    <figure class="phone"><img src="img/trips.jpg" alt="Bagsy Trips tab showing an upcoming trip to Tenerife with savings progress" loading="eager"></figure>
-    <figure class="phone"><img src="img/trip.jpg" alt="A trip with its scene, the total saved and each person’s progress"></figure>
-    <figure class="phone"><img src="img/find-ideas.jpg" alt="The holiday finder suggesting Madeira for £567 each, with a budget breakdown"></figure>
+    <figure><div class="phone"><img src="img/trips.jpg" alt="Bagsy Trips tab showing an upcoming trip to Tenerife with savings progress" loading="eager"></div></figure>
+    <figure><div class="phone"><img src="img/trip.jpg" alt="A trip with its scene, the total saved and each person’s progress"></div></figure>
+    <figure><div class="phone"><img src="img/find-ideas.jpg" alt="The holiday finder suggesting Madeira for £567 each, with a budget breakdown"></div></figure>
   </div>
 </header>
 
