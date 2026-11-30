@@ -93,6 +93,8 @@ figure:has(>.phone){container-type:inline-size}
 .phone img{border-radius:14cqw;background:#000}
 .phone::after{content:"";position:absolute;left:50%;top:6.5cqw;width:20cqw;height:4.5cqw;transform:translateX(-50%);border-radius:999px;background:#000;z-index:2;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
 .bags-lab{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--ink-muted,#5E636A)}
+.gap2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:860px){.gap2{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -199,8 +201,9 @@ figure:has(>.phone){container-type:inline-size}
       <p class="muted" style="margin-top:14px;font-size:15px">Eight trip-type scenes. The colour behind the clock matches the sky while the scene is on screen.</p>
     </div>
   </div>
-  <div class="gap">
-    <div class="tile"><h3>Haptics</h3><p>A tick on controls, a double pulse when you log a saving, a firmer one when you delete.</p></div>
+  <div class="gap gap2">
+    <div class="tile"><h3>Written like a person, not a bank</h3><p>Like a message from someone at home or a mate on WhatsApp: "Did £50 go in?", not "Confirm your contribution". It started as an app for my family, so it sounds like us.</p></div>
+      <div class="tile"><h3>Haptics</h3><p>A tick on controls, a double pulse when you log a saving, a firmer one when you delete.</p></div>
     <div class="tile"><h3>Motion with a purpose</h3><p>The tab highlight glides and swells slightly. A surprise reveal unblurs the scene. All of it respects Reduce Motion.</p></div>
     <div class="tile"><h3>Honest small print</h3><p>"Recent fare", "Bagsy's estimate" and "may not include a hold bag", shown wherever a price appears.</p></div>
   </div>
