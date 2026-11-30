@@ -23,7 +23,7 @@ Caching means each city costs one API call a month, however many people plan a t
 ## 3. Point the app at it
 In `_costs.js`, `cityCosts(place)` looks the place up in the list. Change it so that when the place isn't
 in the list, it calls the `city-costs` function and shows the card when the answer arrives.
-The rest of the card (the four prices, Frugal / Comfortable / Lavish, "Use £x") stays the same.
+The rest of the card (the four prices, Thrifty / Comfortable / Lavish, "Use £x") stays the same.
 Keep the five built-in cities as a fallback for when you're offline.
 
 ## 4. Keep the label honest
@@ -31,6 +31,6 @@ The card already says where the numbers come from and when they were checked. Wi
 show the `checked` date from the function rather than the fixed "Nov 2026".
 
 ## How the daily figure is worked out (per person)
-- Frugal: a coffee, two cheap meals, one drink
+- Thrifty: a coffee, two cheap meals, one drink
 - Comfortable: a coffee, a cheap lunch, half a dinner for two, two drinks
 - Lavish: comfortable × 1.5

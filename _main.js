@@ -96,7 +96,7 @@ function eatCard(P){
   const f=n=>'£'+(n<10?n.toFixed(2).replace(/\.00$/,''):Math.round(n));
   return `<div class="card eat" style="display:flex;flex-direction:column;gap:12px"><div class="row" style="gap:12px">${partIcon('Spending money')}<div class="col"><span class="b">Eating and drinking in ${esc(c.name)}</span><span class="cap muted">Typical prices right now</span></div></div>
   <div class="eatgrid"><span><b>${f(c.coffee)}</b>Coffee</span><span><b>${f(c.beer)}</b>Beer</span><span><b>${f(c.lunch)}</b>Cheap lunch</span><span><b>${f(c.dinner2)}</b>Dinner for two</span></div>
-  <div class="seg" role="group" aria-label="How you like to eat">${[['lo','Frugal'],['mid','Comfortable'],['hi','Lavish']].map(([k,l])=>`<button data-eat="${k}" aria-pressed="${st===k}">${l}</button>`).join('')}</div>
+  <div class="seg" role="group" aria-label="How you like to eat">${[['lo','Thrifty'],['mid','Comfortable'],['hi','Lavish']].map(([k,l])=>`<button data-eat="${k}" aria-pressed="${st===k}">${l}</button>`).join('')}</div>
   <div class="row" style="justify-content:space-between;align-items:baseline"><span class="sm"><b>About ${money(day)} a day</b> each</span><span class="sm muted">${money(total)} for ${days} day${days===1?'':'s'}${ppl>1?' for two':''}</span></div>
   ${+P.parts[sp].cost===total?`<span class="cap ok row" style="gap:6px">${I(IC.tick,14,3)} Set as your spending money</span>`:`<button class="btn s" data-eatuse="${total}" data-eati="${sp}">Use ${money(total)} for spending money</button>`}
   <span class="cap muted">Bagsy’s estimate from Numbeo’s crowd-sourced prices, ${COST_CHECKED}. Covers food and drink, not shopping or days out.</span></div>`;
