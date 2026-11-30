@@ -124,9 +124,9 @@ input[type=date].field::-webkit-date-and-time-value{text-align:left;margin:0}
 .fdot{width:28px;height:28px;border-radius:14px;border:1.5px solid var(--line-control);box-sizing:border-box;flex:none;display:grid;place-items:center}
 .fdot.ok{background:var(--yellow);border:0}
 .fspin{width:22px;height:22px;margin:3px;border-radius:50%;border:3px solid var(--track);border-top-color:var(--brass);box-sizing:border-box;flex:none;animation:spin .8s linear infinite}
-.irow-scroll{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 16px 8px;scrollbar-width:none;scroll-padding:0 16px;align-items:stretch}
+.irow-scroll{display:flex;flex-direction:column;gap:16px;padding:0 16px 8px}
 .irow-scroll::-webkit-scrollbar{display:none}
-.icard{flex:none;width:calc(100% - 64px);max-width:360px;scroll-snap-align:start;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 8px 28px rgba(17,18,20,.10),0 1px 2px rgba(17,18,20,.04);display:flex;flex-direction:column}
+.icard{flex:none;width:100%;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 8px 28px rgba(17,18,20,.10),0 1px 2px rgba(17,18,20,.04);display:flex;flex-direction:column}
 .ibody{padding:14px 16px 6px;display:flex;flex-direction:column;gap:12px;flex:1}
 .ibar{display:flex;gap:3px;height:6px}
 .ibar span{border-radius:3px}
@@ -214,3 +214,11 @@ input[type=date].field::-webkit-date-and-time-value{text-align:left;margin:0}
 #reveal .rv-bag::after{content:"";position:absolute;left:18%;right:18%;bottom:2px;height:18px;border-radius:50%;background:rgba(40,30,10,.22);filter:blur(8px);z-index:-1}
 #reveal .rv-bag .av{filter:drop-shadow(0 10px 14px rgba(60,40,0,.18))}
 #reveal .btn{flex:none;margin-top:auto}
+
+/* status lozenges */
+:root{--ok-soft:#E3F2E8;--ok-ink:#0E5C2F;--behind-soft:#FBEBDD;--behind-ink:#7A3D09}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;line-height:18px;padding:3px 10px;border-radius:999px;white-space:nowrap;flex:none}
+.pill svg{width:13px;height:13px;margin-left:-2px}
+.pill-ok{background:var(--ok-soft);color:var(--ok-ink)}
+.pill-behind{background:var(--behind-soft);color:var(--behind-ink)}
+.pill-neutral{background:var(--track);color:var(--brass-darkest)}
