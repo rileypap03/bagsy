@@ -8,7 +8,8 @@ const SHORT_PARTS = [['Travel',''],['Stay',''],['Dinner',''],['Tickets',''],['Sp
 const PART_DEF = {'Travel':[21,'me',true],'Dinner':[3,'split',true],'Tickets':[7,'me',false],'Flights':[150,'me',true],'Stay':[100,'partner',true],'Package holiday':[120,'split',false],'Days out':[40,'me',false],'Spending money':[2,'partner',true]};
 const partDue = (name,start) => { const d=iso(addDays(D(start),-((PART_DEF[name]||[14])[0]))); return d<iso(TODAY)?iso(addDays(TODAY,7)):d; };
 const PLACES = ['Lisbon','Prague','Copenhagen','Madeira'];
-const SPLIT_COLS = ['var(--brass)','var(--brass-deep)','var(--brass-light)','var(--brass-darkest)'];
+/* breakdown bars (flights, stay, spending…) use shades of your own strap colour, not gold */
+const shades = () => { const c=(user&&A)?colOf(user.id):'var(--brass)'; return [c,`color-mix(in srgb, ${c} 62%, #fff)`,`color-mix(in srgb, ${c} 38%, #fff)`,`color-mix(in srgb, ${c} 72%, #000)`]; };
 const I = (d,s=20,w=2.2)=>`<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 const IC = {pen:'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',back:'M15 18l-6-6 6-6',plus:'M12 5v14M5 12h14',close:'M6 6l12 12M18 6L6 18',warn:'M12 8v5M12 16.5v.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',bulb:'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z',tick:'M5 12.5l4.5 4.5L19 7.5',chev:'M9 6l6 6-6 6',lock:'M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3',refresh:'M21 12a9 9 0 1 1-3-6.7M21 4v5h-5',trips:'M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M4 7h16v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM9 11v6M15 11v6',act:'M3 12h4l3-7 4 14 3-7h4',you:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6',share:'M12 3v12M7 8l5-5 5 5M5 14v6h14v-6',gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',mail:'M3 6h18v12H3zM3 7l9 6 9-6',home:'M3 11l9-7 9 7M5 10v10h14V10'};
 const PART_IMG = {Travel:'plane',Tickets:'tickets',Dinner:'wallet',Flights:'plane',Stay:'bed','Package holiday':'package','Days out':'tickets','Spending money':'wallet'};
@@ -204,7 +205,7 @@ function render(){
     if(UI.screen.name==='tabs'){ view.innerHTML = UI.tab==='trips'?trips():UI.tab==='activity'?activity():you(); chrome=tabbar(); }
     else if(UI.screen.name==='trip'){ const t=trip(UI.screen.id); view.innerHTML = tripView(t); setTimeout(showTip,500);
       // compact bar that slides in once the scene has scrolled away, so Back and Settings are always in reach
-      chrome=`<div class="minibar" aria-hidden="true" inert><button class="round" data-act="home" aria-label="Back">${I(IC.back)}</button><span class="b minititle">${flag(t)}${esc(t.place)}</span><button class="round" data-act="tripSettings" aria-label="Trip settings">${I(IC.gear,18,2)}</button></div>`; }
+      chrome=`<div class="minibar" aria-hidden="true" inert><button class="round" data-act="home" aria-label="Back">${I(IC.back)}</button><span class="b minititle">${flag(t)}${esc(t.place)}</span><button class="round" data-act="tripSettings" aria-label="Trip settings">${I(IC.gear,18,2)}</button></div>`+tabbar(); }
     else if(UI.screen.name==='plan'){ const r=planView(); view.innerHTML=r.main; chrome=`<div class="bottom">${r.bottom}</div>`; }
     else if(UI.screen.name==='find'){ const r=findView(); view.innerHTML=r.main; if(r.bottom) chrome=`<div class="bottom">${r.bottom}</div>`; }
     const pending = ls.get('bagsy-join', null);
@@ -343,7 +344,7 @@ function trips(){
     ${t.surprise?`<span class="notice" style="padding:10px 12px;align-items:center">🎁 <span class="b" style="color:var(--ink)">Surprise${t.sur&&t.sur.to_user?' for '+esc(nameOf(t,t.sur.to_user)):''}</span> ${t.sur&&t.sur.revealed_at?'Revealed':t.sur&&t.sur.save_date_at?'Save the date sent':'Still a secret'}</span>`:''}
     ${pt&&!pt.joined?`<span class="notice" style="padding:10px 12px;align-items:center"><span class="b" style="color:var(--ink)">Invite ${esc(pt.name)}</span> They haven’t joined yet</span>`:''}
     ${checks.filter(c=>c.trip===t.id).map(c=>`<span class="notice" style="padding:10px 12px;align-items:center"><span class="b" style="color:var(--ink)">Did ${money(c.amt)} go in?</span> ${c.plan?'Your '+esc(t.place)+' saving':esc((t.parts.find(p=>p.id===c.part)||{}).name)}</span>`).join('')}</div></button>`; } }
-  h+=`${live.length?`<button class="dash" data-act="plan">${I(IC.plus,16,2.4)} Plan another trip</button><button class="link" data-act="find" style="align-self:center;padding:4px 0 0">Not sure where? Find ideas</button>`:''}<button class="link" data-act="enterCode" style="align-self:center">Got an invite code?</button>`;
+  h+=`${live.length?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px"><button class="btn" data-act="plan">${I(IC.plus,16,2.6)} Plan a trip</button><button class="btn sec" data-act="find">Find ideas</button></div>`:''}<button class="link" data-act="enterCode" style="align-self:center">Got an invite code?</button>`;
   h+=`<h2>Been and gone</h2>`+(past.length?past.map(t=>`<button class="card row" data-open="${t.id}" style="border:0;text-align:left;width:100%"><span class="ico" style="border-radius:22px">${I(IC.trips,22,2)}</span><span class="col"><span class="b">${esc(t.place)}</span><span class="cap muted">${tripDates(t)}</span></span><span class="b">${money(savedOf(t))}</span></button>`).join(''):`<p class="sm muted" style="margin:0 8px">Finished trips land here, with what each part really cost.</p>`);
   return h+`</div>`;
 }
@@ -506,7 +507,7 @@ function planView(){
     ${P.adding?`<div class="card" style="display:flex;flex-direction:column;gap:10px"><label class="b" for="newName">Your own part</label><input id="newName" class="field" placeholder="Insurance, a big dinner…"><div class="money"><span class="b muted">£</span><input id="newCost" inputmode="numeric" placeholder="Rough cost"></div><button class="btn s" data-act="addPlanPart">Add part</button></div>`:`<button class="dash" data-act="adding">${I(IC.plus,16,2.4)} Add your own part</button>`}
     <div class="notice">${I(IC.bulb,20,2)}<span>Flights and hotel booked as one deal? Add <b>Package holiday</b> instead, and split it between you on the next step. A rough cost is fine for now; you can change it later.</span></div>`;
     bottom=`<div class="row" style="align-items:baseline;justify-content:space-between"><span class="muted">Trip total · ${chosen.length} part${chosen.length===1?'':'s'}</span><span style="font-size:1.8824rem;font-weight:700;letter-spacing:-.03em" id="planTotal">${money(tot)}</span></div>
-    <div class="splitc">${chosen.map((p,i)=>`<span style="flex:${+p.cost||1};background:${SPLIT_COLS[i%4]}"></span>`).join('')}</div>
+    <div class="splitc">${chosen.map((p,i)=>`<span style="flex:${+p.cost||1};background:${shades()[i%4]}"></span>`).join('')}</div>
     <div class="sm muted">About <b style="color:var(--ink)" id="planWeek">${money(Math.ceil(tot/wk))} a week</b>${P.withPartner?' between you':''}, over ${wk} weeks</div>
     ${chosen.length&&!chosen.every(p=>+p.cost>0)?`<span class="cap muted" id="costHint">Add a cost to each part to carry on.</span>`:''}<button class="btn" data-act="planNext" ${chosen.length&&chosen.every(p=>+p.cost>0)?'':'disabled'}>Next: who’s bagsying what</button>`;
   } else {
@@ -604,14 +605,14 @@ function ideaCard(x,i,F){
   const each=F.people>1?' each':'', pm=Math.ceil(x.total/monthsTo(x.start));
   const a=D(x.start), b=addDays(a,x.nights), sameM=a.getUTCMonth()===b.getUTCMonth();
   const dates=innerWidth<390?`${a.getUTCDate()}${sameM?'':' '+MN[a.getUTCMonth()]} – ${b.getUTCDate()} ${MN[b.getUTCMonth()]}`:`${DN[a.getUTCDay()]} ${a.getUTCDate()}${sameM?'':' '+MN[a.getUTCMonth()]} – ${DN[b.getUTCDay()]} ${b.getUTCDate()} ${MN[b.getUTCMonth()]}`;
-  const segs=[[x.flight.pp,'var(--brass)'],[x.stay.pp,'var(--brass-deep)'],[x.spend.pp,'var(--brass-light)']], room=Math.max(0,(+F.budget||0)-x.total);
+  const sh=shades(), segs=[[x.flight.pp,sh[0]],[x.stay.pp,sh[1]],[x.spend.pp,sh[2]]], room=Math.max(0,(+F.budget||0)-x.total);
   const pt=partnerWord(), share=pt==='your partner'?'Share':'Send to '+pt;
   const fl=x.flight.live?(x.flight.direct?'direct':'recent fare'):'estimate';
   return `<article class="icard" aria-label="${esc(x.place)}, idea ${i+1}"><div class="fscene" style="height:120px;border-radius:0;background:${SCENE_SKY[sceneKind(x)]}">${scene(x)}<span class="pill" style="position:absolute;left:12px;top:12px">${flag(x)}${esc(x.place)}</span></div>
   <div class="ibody"><div class="col" style="flex:none;gap:2px"><div class="row" style="gap:10px;justify-content:space-between"><span class="b" style="font-size:1rem;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${dates}</span><button class="link" data-act="findDates" style="padding:2px 0;flex:none">Other dates</button></div><span class="cap muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x.nights} nights · ${esc(x.weather)}</span></div>
   <div class="col" style="flex:none;gap:10px;border-top:1px solid var(--line-subtle);padding-top:14px"><div class="row" style="justify-content:space-between;align-items:baseline"><span style="font-size:1.8824rem;line-height:2.1176rem;font-weight:700;letter-spacing:-.03em">${money(x.total)}<span class="muted" style="font-size:0.8824rem;font-weight:500;letter-spacing:0">${each}</span></span>${x.over?PILL('behind',money(x.over)+' over budget'):PILL('ok',money(room)+' under budget')}</div>
   <div class="ibar" role="img" aria-label="Flights ${money(x.flight.pp)}, stay ${money(x.stay.pp)}, spending money ${money(x.spend.pp)}, of your ${money(F.budget)}">${segs.map(([v,c])=>`<span style="flex:${v||1};background:${c}"></span>`).join('')}${room?`<span style="flex:${room};background:var(--track)"></span>`:''}</div>
-  <div class="col" style="flex:none;gap:6px">${[['Flights',x.flight.pp,fl,'var(--brass)'],['Stay',x.stay.pp,'','var(--brass-deep)'],['Spending',x.spend.pp,'','var(--brass-light)']].map(([n,v,d,c])=>`<div class="row irow"><span class="idot" style="background:${c}"></span><span style="flex:1">${n}${d?` <span class="muted">· ${d}</span>`:''}</span><span>${money(v)}</span></div>`).join('')}</div></div>
+  <div class="col" style="flex:none;gap:6px">${[['Flights',x.flight.pp,fl,shades()[0]],['Stay',x.stay.pp,'',shades()[1]],['Spending',x.spend.pp,'',shades()[2]]].map(([n,v,d,c])=>`<div class="row irow"><span class="idot" style="background:${c}"></span><span style="flex:1">${n}${d?` <span class="muted">· ${d}</span>`:''}</span><span>${money(v)}</span></div>`).join('')}</div></div>
   <div class="col" style="flex:none;gap:4px;margin-top:auto"><span class="sm muted" style="text-align:center">${money(pm)} a month${each} to save it in time</span><button class="btn" data-pick="${i}">Plan this trip</button><div class="row" style="justify-content:space-between"><button class="link" data-shareidea="${i}" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">${I('M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13',18,2.2)}${esc(share)}</button><a class="link" href="${esc(x.flight.link)}" target="_blank" rel="noopener" style="color:var(--ink)">Check flights ↗</a></div></div></div></article>`;
 }
 function findIdeas(){
@@ -1135,6 +1136,10 @@ new MutationObserver(topTint).observe(layer,{childList:true});
 topTint();
 
 document.addEventListener('focusin',e=>{ if(e.target.id==='samt') setTimeout(()=>e.target.select(),0); });
+// hide the floating tabs while typing, so they never sit on the field
+const typing = el => el&&el.matches&&el.matches('input:not([type=checkbox]):not([type=radio]),textarea,select');
+document.addEventListener('focusin',e=>{ if(typing(e.target)) document.documentElement.classList.add('kb'); });
+document.addEventListener('focusout',()=>setTimeout(()=>{ if(!typing(document.activeElement)) document.documentElement.classList.remove('kb'); },50));
 
 // Haptics. Android: the Vibration API. iPhone (iOS 18+): Safari has no vibration API, but toggling a native
 // switch gives the system tick, so we click a hidden one. Only fires inside a tap, which is when we want it.
