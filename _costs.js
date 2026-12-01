@@ -10,9 +10,12 @@ const CITY_COSTS = {
 };
 const COST_CHECKED = 'Nov 2026';
 function cityCosts(place){ const k=String(place||'').toLowerCase(); return Object.entries(CITY_COSTS).find(([key])=>k.includes(key))?.[1]||null; }
-/* one person, one day: a coffee, a cheap lunch, half a dinner for two and two drinks */
-function dayCost(c, style){
-  const mid = c.coffee + c.lunch + c.dinner2/2 + c.beer*2;
-  const lo  = c.coffee + c.lunch*2 + c.beer;
-  return Math.round(style==='lo'?lo:style==='hi'?mid*1.5:mid);
+/* one person, one day, split into the four things people actually spend on */
+function dayParts(c, style){
+  const m = style==='hi'?1.5:1;
+  const p = style==='lo'
+    ? { coffee:c.coffee, lunch:c.lunch, dinner:c.lunch, drinks:c.beer }
+    : { coffee:c.coffee, lunch:c.lunch, dinner:c.dinner2/2, drinks:c.beer*2 };
+  return Object.fromEntries(Object.entries(p).map(([k,v])=>[k,v*m]));
 }
+function dayCost(c, style){ return Math.round(Object.values(dayParts(c,style)).reduce((a,b)=>a+b,0)); }

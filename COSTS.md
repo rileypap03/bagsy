@@ -31,6 +31,7 @@ The card already says where the numbers come from and when they were checked. Wi
 show the `checked` date from the function rather than the fixed "Nov 2026".
 
 ## How the daily figure is worked out (per person)
-- Thrifty: a coffee, two cheap meals, one drink
-- Comfortable: a coffee, a cheap lunch, half a dinner for two, two drinks
+The card shows four boxes, Coffee, Lunch, Dinner and Drinks, which add up to the daily figure.
+- Thrifty: a coffee, a cheap lunch, a cheap dinner, one drink
+- Comfortable: a coffee, a cheap lunch, half a mid-range dinner for two, two drinks
 - Lavish: comfortable × 1.5

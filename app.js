@@ -1,4 +1,4 @@
-window.BAGSY_VERSION='4b2c0f0f';
+window.BAGSY_VERSION='2379ed46';
 {
 /* ---------- trip-type scenes: soft 3D illustrations, one per kind of trip ---------- */
 const PLACE_KIND = {lisbon:'coast',lisboa:'coast',barcelona:'coast',copenhagen:'city','københavn':'city',rome:'city',roma:'city',paris:'city',london:'city','new york':'city',tokyo:'city',berlin:'city',amsterdam:'city',bruges:'city',porto:'coast',madrid:'city',milan:'city',florence:'city',athens:'coast',nice:'coast',santorini:'coast',ibiza:'tropical',mallorca:'coast',bali:'tropical',cancun:'tropical',maldives:'tropical',dubai:'desert',marrakech:'desert',cairo:'desert',zermatt:'mountains',chamonix:'mountains',innsbruck:'mountains',reykjavik:'snow',cotswolds:'countryside',tuscany:'countryside',provence:'countryside',lapland:'snow',rovaniemi:'snow',tromsø:'snow',tromso:'snow','val thorens':'snow',courchevel:'snow',verbier:'snow','st anton':'snow',niseko:'snow',whistler:'snow','lake como':'lakes',como:'lakes','lake garda':'lakes',garda:'lakes',annecy:'lakes',lucerne:'lakes',luzern:'lakes',geneva:'lakes',bled:'lakes',hallstatt:'lakes','lake district':'lakes',windermere:'lakes',tenerife:'coast',lanzarote:'coast',crete:'coast',algarve:'coast',dubrovnik:'coast',split:'coast',phuket:'tropical',thailand:'tropical',mauritius:'tropical',barbados:'tropical',jamaica:'tropical','sri lanka':'tropical',prague:'city',vienna:'city',budapest:'city',seville:'city',krakow:'city',edinburgh:'city',petra:'desert',jordan:'desert','abu dhabi':'desert',wadi:'desert',scotland:'countryside',devon:'countryside',cornwall:'coast',dordogne:'countryside',yorkshire:'countryside'};
@@ -51,12 +51,15 @@ const CITY_COSTS = {
 };
 const COST_CHECKED = 'Nov 2026';
 function cityCosts(place){ const k=String(place||'').toLowerCase(); return Object.entries(CITY_COSTS).find(([key])=>k.includes(key))?.[1]||null; }
-/* one person, one day: a coffee, a cheap lunch, half a dinner for two and two drinks */
-function dayCost(c, style){
-  const mid = c.coffee + c.lunch + c.dinner2/2 + c.beer*2;
-  const lo  = c.coffee + c.lunch*2 + c.beer;
-  return Math.round(style==='lo'?lo:style==='hi'?mid*1.5:mid);
+/* one person, one day, split into the four things people actually spend on */
+function dayParts(c, style){
+  const m = style==='hi'?1.5:1;
+  const p = style==='lo'
+    ? { coffee:c.coffee, lunch:c.lunch, dinner:c.lunch, drinks:c.beer }
+    : { coffee:c.coffee, lunch:c.lunch, dinner:c.dinner2/2, drinks:c.beer*2 };
+  return Object.fromEntries(Object.entries(p).map(([k,v])=>[k,v*m]));
 }
+function dayCost(c, style){ return Math.round(Object.values(dayParts(c,style)).reduce((a,b)=>a+b,0)); }
 /* ---------- basics ---------- */
 const api = window.bagsyApi;
 const DAY = 864e5;
@@ -153,9 +156,10 @@ function eatCard(P){
   const c=cityCosts(P.place), sp=P.parts.findIndex(p=>p.on&&p.name==='Spending money'); if(!c||sp<0) return '';
   const st=P.eat||'mid', ppl=P.withPartner&&!P.surprise?2:(P.surprise?2:1), days=Math.max(1,+P.nights||1), day=dayCost(c,st), total=day*ppl*days;
   const f=n=>'£'+(n<10?n.toFixed(2).replace(/\.00$/,''):Math.round(n));
-  return `<div class="card eat" style="display:flex;flex-direction:column;gap:12px"><div class="row" style="gap:12px">${partIcon('Spending money')}<div class="col"><span class="b">Eating and drinking in ${esc(c.name)}</span><span class="cap muted">Typical prices right now</span></div></div>
-  <div class="eatgrid"><span><b>${f(c.coffee)}</b>Coffee</span><span><b>${f(c.beer)}</b>Beer</span><span><b>${f(c.lunch)}</b>Lunch</span><span><b>${f(c.dinner2)}</b>Dinner for 2</span></div>
+  return `<div class="card eat" style="display:flex;flex-direction:column;gap:12px"><div class="row" style="gap:12px">${partIcon('Spending money')}<div class="col"><span class="b">Eating and drinking in ${esc(c.name)}</span><span class="cap muted">A day for one person</span></div></div>
   <div class="seg" role="group" aria-label="How you like to eat">${[['lo','Thrifty'],['mid','Comfortable'],['hi','Lavish']].map(([k,l])=>`<button data-eat="${k}" aria-pressed="${st===k}">${l}</button>`).join('')}</div>
+  ${(()=>{const d=dayParts(c,st);return `<div class="eatgrid" aria-label="A day for one person">${[['coffee','Coffee'],['lunch','Lunch'],['dinner','Dinner'],['drinks',st==='lo'?'A drink':'Drinks']].map(([k,l])=>`<span><b>${f(d[k])}</b>${l}</span>`).join('')}</div>`})()}
+  
   <div class="row" style="justify-content:space-between;align-items:baseline"><span class="sm"><b>About ${money(day)} a day</b> each</span><span class="sm muted">${money(total)} for ${days} day${days===1?'':'s'}${ppl>1?' for two':''}</span></div>
   ${+P.parts[sp].cost===total?`<span class="cap ok row" style="gap:6px">${I(IC.tick,14,3)} Set as your spending money</span>`:`<button class="btn s" data-eatuse="${total}" data-eati="${sp}">Use ${money(total)} for spending money</button>`}
   <span class="cap muted">Bagsy’s estimate from Numbeo’s crowd-sourced prices, ${COST_CHECKED}. Covers food and drink, not shopping or days out.</span></div>`;
