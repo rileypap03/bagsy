@@ -1,4 +1,4 @@
-window.BAGSY_VERSION='4872e0d4';
+window.BAGSY_VERSION='90012ff7';
 {
 /* ---------- trip-type scenes: soft 3D illustrations, one per kind of trip ---------- */
 const PLACE_KIND = {lisbon:'coast',lisboa:'coast',barcelona:'coast',copenhagen:'city','københavn':'city',rome:'city',roma:'city',paris:'city',london:'city','new york':'city',tokyo:'city',berlin:'city',amsterdam:'city',bruges:'city',porto:'coast',madrid:'city',milan:'city',florence:'city',athens:'coast',nice:'coast',santorini:'coast',ibiza:'tropical',mallorca:'coast',bali:'tropical',cancun:'tropical',maldives:'tropical',dubai:'desert',marrakech:'desert',cairo:'desert',zermatt:'mountains',chamonix:'mountains',innsbruck:'mountains',reykjavik:'snow',cotswolds:'countryside',tuscany:'countryside',provence:'countryside',lapland:'snow',rovaniemi:'snow',tromsø:'snow',tromso:'snow','val thorens':'snow',courchevel:'snow',verbier:'snow','st anton':'snow',niseko:'snow',whistler:'snow','lake como':'lakes',como:'lakes','lake garda':'lakes',garda:'lakes',annecy:'lakes',lucerne:'lakes',luzern:'lakes',geneva:'lakes',bled:'lakes',hallstatt:'lakes','lake district':'lakes',windermere:'lakes',tenerife:'coast',lanzarote:'coast',crete:'coast',algarve:'coast',dubrovnik:'coast',split:'coast',phuket:'tropical',thailand:'tropical',mauritius:'tropical',barbados:'tropical',jamaica:'tropical','sri lanka':'tropical',prague:'city',vienna:'city',budapest:'city',seville:'city',krakow:'city',edinburgh:'city',petra:'desert',jordan:'desert','abu dhabi':'desert',wadi:'desert',scotland:'countryside',devon:'countryside',cornwall:'coast',dordogne:'countryside',yorkshire:'countryside'};
@@ -203,9 +203,9 @@ function shape(raw, uid){
     const logs = raw.logs.filter(l=>l.trip_id===t.id);
     const parts = raw.parts.filter(p=>p.trip_id===t.id).map(p=>({
       id:p.id, name:p.name, cost:+p.cost, owner:p.owner, forPartner:p.for_partner, due:p.due, method:p.method, freq:p.freq, amt:+p.amount,
-      into:p.into_label||'', checks:p.checks, scheduleFrom:p.schedule_from, created:p.created_at, deposit:+p.deposit||0, depositDue:p.deposit_due||null, coverOrder:(p.cover_order==null?null:+p.cover_order), instalments:Array.isArray(p.instalments)&&p.instalments.length?p.instalments.map(r=>({amount:+r.amount,due:r.due})):null, oneoffs:Array.isArray(p.oneoffs)?p.oneoffs.map(o=>({amount:+o.amount,date:o.date})):[],
+      into:p.into_label||'', checks:p.checks, scheduleFrom:p.schedule_from, created:p.created_at, deposit:+p.deposit||0, bankSet:p.bank_set_at||null, depositDue:p.deposit_due||null, coverOrder:(p.cover_order==null?null:+p.cover_order), instalments:Array.isArray(p.instalments)&&p.instalments.length?p.instalments.map(r=>({amount:+r.amount,due:r.due})):null, oneoffs:Array.isArray(p.oneoffs)?p.oneoffs.map(o=>({amount:+o.amount,date:o.date})):[],
       saved: logs.filter(l=>l.part_id===p.id).reduce((s,l)=>s+(+l.amount),0) }));
-    return { id:t.id, place:t.place, kind:t.kind, start:t.start_date, nights:t.nights, partnerName:nameCase(t.partner_name||''), code:t.invite_code, createdBy:t.created_by, members, parts, logs, type:t.trip_type||'holiday', surprise:!!t.surprise, sur:(raw.surprises||[]).find(x=>x.trip_id===t.id)||null };
+    return { id:t.id, place:t.place, kind:t.kind, start:t.start_date, nights:t.nights, partnerName:nameCase(t.partner_name||''), code:t.invite_code, createdBy:t.created_by, members, parts, logs, type:t.trip_type||'holiday', surprise:!!t.surprise, agreed:t.agreed||{}, sur:(raw.surprises||[]).find(x=>x.trip_id===t.id)||null };
   });
   return { uid, profiles, trips, activity:raw.activity, replies:raw.replies, forMe:raw.forMe||[], at:Date.now() };
 }
@@ -266,10 +266,10 @@ function status(p){
   if(p.method==='adhoc'){ const startD=D(p.created||TODAY), span=Math.max(1,(D(p.due)-startD)/(7*DAY)), el=(TODAY-startD)/(7*DAY); const ideal=p.cost*Math.min(1,el/span); const behind = el>=2 && p.saved < ideal - p.cost*0.05; return behind?{txt:'Behind',k:'behind',pace:Math.ceil(rem/wl)}:{txt:'As and when',k:'muted',pace:Math.ceil(rem/wl)}; }
   if(p.method==='paid') return {txt:'Paid',k:'ok'};
   if(p.method==='none') return {txt:'Not set up',k:'muted'};
-  const pp=partPlan(p), got=pp?pp.mine.reduce((a,x)=>a+x.got,0):0;
-  return got>=rem-0.5?{txt:'On track',k:'ok'}:{txt:'Behind',k:'behind',short:Math.round(rem-got)};
+  const pp=partPlan(p), miss=pp&&pp.mine.find(x=>x.got<x.need-0.5);
+  return miss?{txt:'Behind',k:'behind',short:Math.round(miss.need-miss.got),miss}:{txt:'On track',k:'ok'};
 }
-function how(p){ return p.method==='none'?'<span class="setup">Set up how you’ll save</span>':p.method==='paid'?'Paid in full':p.method==='adhoc'?'As and when':(()=>{ const pp=partPlan(p); if(pp&&pp.pl.parts.length>1) return `Part of ${isMine(p)?'your':esc(nameOf(pp.t,ownerKey(pp.t,p)))+'’s'} ${money(pp.pl.amt)} ${pp.pl.freq==='month'?'monthly':pp.pl.freq==='week'?'weekly':'fortnightly'}`; return `Auto ${money(p.amt)} ${payWhen(p.freq,p.scheduleFrom).replace(/^on the /,'on the ')}`; })(); }
+function how(p){ return p.method==='none'?'<span class="setup">Set up how you’ll save</span>':p.method==='paid'?'Paid in full':p.method==='adhoc'?'As and when':(()=>{ const pp=partPlan(p); const pre = SCHED(p)?(p.bankSet?(p.method==='pot'?'Pot transfer set up · ':'Standing order set up · '):(isMine(p)?'Not set up in your bank yet · ':'')):''; if(pp&&pp.pl.parts.length>1) return pre+`Part of ${isMine(p)?'your':esc(nameOf(pp.t,ownerKey(pp.t,p)))+'’s'} ${money(pp.pl.amt)} ${pp.pl.freq==='month'?'monthly':pp.pl.freq==='week'?'weekly':'fortnightly'}`; return pre+`Auto ${money(p.amt)} ${payWhen(p.freq,p.scheduleFrom).replace(/^on the /,'on the ')}`; })(); }
 /* "Did £x go in?" checks: the latest scheduled payment day that's passed and hasn't been confirmed */
 function dueChecks(){
   if(!A) return [];
@@ -393,7 +393,7 @@ function signIn(){
   if(e.mode==='forgot') return `<div class="auth">${banner()}<div class="authtop" style="padding-bottom:0"><img src="img/bagsy-black.svg" alt="Bagsy" style="height:44px"></div>
   <div class="card" style="display:flex;flex-direction:column;gap:12px"><span class="b" style="font-size:1.0588rem">Forgot your password?</span><p class="sm muted" style="margin:0">Put in the email you signed up with and we’ll send you a link to choose a new one.</p><label class="b" for="email">Email</label><input id="email" class="field" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(e.email)}"><button class="btn" data-act="sendReset" ${e.sending?'disabled':''}>${e.sending?'Sending…':'Send reset link'}</button>${e.err?`<p class="cap behind" role="alert" style="margin:0">${e.err}</p>`:''}
     <button class="link" data-authmode="in" style="align-self:center">Back to sign in</button></div></div>`;
-  return `<div class="auth">${banner()}<div class="authtop"><img src="img/bagsy-black.svg" alt="Bagsy" style="height:56px"><p class="muted" style="margin:14px 0 0;font-size:0.9412rem">Save for a trip together.<br>Each of you bagsies your part.</p></div>
+  return `<div class="auth">${banner()}<div class="authtop"><img src="img/bagsy-black.svg" alt="Bagsy" style="height:56px"><p class="muted" style="margin:14px 0 0;font-size:0.9412rem">Split a trip fairly.<br>Each of you bagsies your part.</p></div>
   <div class="card" style="display:flex;flex-direction:column;gap:12px">
     <div class="seg" role="group" aria-label="Sign in or create an account"><button data-authmode="in" aria-pressed="${!up}">Sign in</button><button data-authmode="up" aria-pressed="${up}">Create account</button></div>
     <label class="b" for="email">Email</label><input id="email" class="field" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(e.email)}">
@@ -420,9 +420,9 @@ function onboarding(){
   <button class="btn" data-act="finishOnboard">Let’s go</button></div></div>`;
 }
 const INTRO=[
-  { h:'Save for a trip together', p:'Plan one trip, split it into parts like flights, stay and spending money, and watch it fill up as you both save.' },
-  { h:'Each of you bagsies your part', p:'You each own the parts you’re saving for, so you can both see who’s on track. No chasing, no awkward money chats.' },
-  { h:'Your money stays in your bank', p:'Bagsy never holds or moves money. Save the way you already do, and tap to log it.' }];
+  { h:'Split a trip fairly', p:'Plan one trip and break it into parts like flights, stay and spending money, so you know what it really costs before you book.' },
+  { h:'Each of you bagsies your part', p:'Decide who covers what, in pounds, and agree it together. Fair doesn’t have to mean half each.' },
+  { h:'Your money stays in your bank', p:'Bagsy never holds or moves money. If you like, it can keep an eye on your saving with a quick check on pay day.' }];
 function introArt(i){
   const im=(src,st)=>`<img src="img/${src}" alt="" style="position:absolute;${st}">`;
   if(i===0){ const t={place:'Lisbon'}, parts=[['plane.png','Flights',320,320],['bed.png','Stay',480,216],['tickets.png','Days out',120,40],['wallet.png','Spending',148,40]];
@@ -485,6 +485,63 @@ function trips(){
   h+=`<h2>Been and gone</h2>`+(past.length?past.map(t=>`<button class="card row" data-open="${t.id}" style="border:0;text-align:left;width:100%"><span class="ico" style="border-radius:22px">${I(IC.trips,22,2)}</span><span class="col"><span class="b">${esc(t.place)}</span><span class="cap muted">${tripDates(t)}</span></span><span class="b">${money(savedOf(t))}</span></button>`).join(''):`<p class="sm muted" style="margin:0 8px">Finished trips land here, with what each part really cost.</p>`);
   return h+`</div>`;
 }
+/* ---------- the split: who's covering what, in pounds, and agreeing it together ----------
+   Amounts only, never percentages: fair is whatever you both agree, not half each. */
+const splitSig = t => t.parts.map(p=>p.id+':'+(ownerKey(t,p)||'-')+':'+Math.round(p.cost)).sort().join('|');
+function agreeState(t){
+  const pt=partnerOf(t); if(!pt||t.surprise) return null;
+  const sig=splitSig(t), ag=t.agreed||{}, mine=ag[user.id], theirs=pt.joined?ag[pt.id]:null;
+  const okMe=!!(mine&&mine.sig===sig), okThem=!!(theirs&&theirs.sig===sig);
+  return { pt, okMe, okThem, both:okMe&&okThem, changed:!!((mine&&!okMe)||(theirs&&!okThem)), at:okMe&&okThem?[mine.at,theirs.at].sort().pop():null };
+}
+const coverList = (t,key) => t.parts.filter(p=>ownerKey(t,p)===key);
+const coverSum = (t,key) => coverList(t,key).reduce((a,p)=>a+p.cost,0);
+function coverCard(t){
+  const s=agreeState(t); if(!s) return '';
+  const row=(key,label)=>{ const ps=coverList(t,key); return `<div class="row" style="gap:12px;align-items:flex-start"><span style="width:12px;height:12px;border-radius:6px;background:${key?colOf(key,t):'var(--line-control)'};margin-top:5px;flex:none" aria-hidden="true"></span><div class="col" style="flex:1;gap:2px"><div class="row" style="justify-content:space-between;gap:8px"><span class="b">${label}</span><span class="b">${money(coverSum(t,key))}</span></div><span class="cap muted">${ps.length?ps.map(p=>esc(p.name)+' '+money(p.cost)).join(' · '):'Nothing bagsied yet'}</span></div></div>`; };
+  const line=`<div style="height:1px;background:var(--line-subtle)"></div>`;
+  let foot;
+  if(s.both) foot=`<div class="row" style="gap:8px">${PILL('ok','Agreed',1)}<span class="cap muted">You and ${esc(s.pt.name)} · ${fmt(D(localDay(s.at)),false)}</span></div>`;
+  else if(!s.pt.joined) foot=`<span class="cap muted">You can agree it together once ${esc(s.pt.name)} has joined.</span>`;
+  else if(s.okMe) foot=`<span class="cap muted">You’ve agreed. Waiting for ${esc(s.pt.name)}.</span>`;
+  else foot=`<button class="btn" data-agree="${t.id}">${s.changed?'Agree the new split':'Agree the split'}</button><span class="cap muted" style="text-align:center">${s.changed?'Something’s changed since you agreed, so it needs you both again.':'You’ll both say you’re happy with it. You can change it any time.'}</span>`;
+  return `<div class="card" style="display:flex;flex-direction:column;gap:14px"><h2 style="margin:0">Who’s covering what</h2>${row(user.id,'You')}${line}${row(s.pt.id,esc(s.pt.name))}${t.parts.some(p=>!ownerKey(t,p))?line+row(null,'Nobody yet'):''}${foot}</div>`;
+}
+function agreeSheet(){
+  const t=trip(sheet.trip), s=t&&agreeState(t); if(!s) return '';
+  const box=(key,label)=>`<div style="background:var(--surface-page);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px"><div class="row" style="gap:10px"><span style="width:12px;height:12px;border-radius:6px;background:${colOf(key,t)};flex:none" aria-hidden="true"></span><span class="b" style="flex:1">${label}</span><span class="b">${money(coverSum(t,key))}</span></div>${coverList(t,key).map(p=>`<div class="row sm" style="justify-content:space-between;padding-left:22px"><span>${esc(p.name)}</span><span>${money(p.cost)}</span></div>`).join('')||'<span class="sm muted" style="padding-left:22px">Nothing yet</span>'}</div>`;
+  return wrap('agree','agt',`${sheetHead('agt','Agree the split',esc(t.place)+' · '+money(total(t)))}
+  <p class="sm muted" style="margin:0">Here’s who’s covering what. When you’re both happy, Bagsy marks the plan as agreed.</p>
+  ${box(user.id,'You’re covering')}${box(s.pt.id,esc(s.pt.name)+' is covering')}
+  <p class="cap muted" style="margin:0">${s.okThem?esc(s.pt.name)+' has already agreed.':esc(s.pt.name)+' gets asked too.'} If either of you changes a part later, you’ll both agree again.</p>
+  <button class="btn" data-act="doAgree" ${busy?'disabled':''}>I’m happy with this</button><button class="btn sec" data-act="closeSheet">Change something first</button>`);
+}
+async function agreeSplit(tid){
+  if(busy) return; busy=true; renderLayer();
+  try{ await reload(); const t=trip(tid); const ag={...(t.agreed||{}),[user.id]:{at:new Date().toISOString(),sig:splitSig(t)}};
+    await api.updateTrip(tid,{agreed:ag}); await api.addActivity(tid,'agreed',{});
+    busy=false; sheet=null; await reload(); const s=agreeState(trip(tid));
+    showToast(s&&s.both?`Agreed. You and ${esc(s.pt.name)} are on the same page.`:`Agreed. ${esc(s?s.pt.name:'Your partner')} will be asked too.`);
+  }catch(e){ busy=false; renderLayer(); fail(e); }
+}
+/* once the split's agreed, keeping an eye on saving is an optional extra */
+function savingOffer(t){
+  const s=agreeState(t); if(s&&!s.both) return '';
+  const mine=t.parts.filter(p=>isMine(p)&&p.saved<p.cost); if(!mine.length||mine.some(p=>p.method!=='none')||ls.get('bagsy-nosave-'+t.id,false)) return '';
+  return `<div class="card" style="display:flex;flex-direction:column;gap:12px"><div class="row" style="gap:12px"><img src="img/wallet.png" alt="" style="width:44px;height:44px;object-fit:contain"><div class="col"><span class="b">Want Bagsy to keep an eye on saving?</span><span class="cap muted">Set one payment from your pay day and get a quick “Did it go in?” Totally optional.</span></div></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="btn s" data-part="${mine[0].id}">Yes, set it up</button><button class="btn s sec" data-act="noSave" data-trip="${t.id}">No thanks</button></div></div>`;
+}
+/* Bagsy can't see your bank, so it asks once whether the standing order is set up, then trusts you */
+function bankPrompt(t){
+  const pl=planOf(t,user.id); if(!pl||pl.rep.bankSet||!(pl.amt>0)) return '';
+  const left=pl.parts.reduce((a,p)=>a+Math.max(0,p.cost-p.saved),0); if(!left) return '';
+  const what=`${money(pl.amt)} ${pl.freq==='month'?'a month':pl.freq==='week'?'a week':'a fortnight'} into ${esc(pl.into||'your pot')}, ${payWhen(pl.freq,pl.scheduleFrom)}`;
+  return `<div class="notice" style="margin:4px 0 12px">${I(IC.bulb,20,2)}<div class="col" style="gap:6px"><span><b style="color:var(--ink)">Set it up in your bank:</b> ${what}.</span><span class="row" style="gap:16px"><button class="link" style="padding:0;color:var(--ink)" data-act="banked" data-trip="${t.id}">I’ve set it up</button></span></div></div>`;
+}
+async function markBanked(tid){
+  const t=trip(tid), pl=t&&planOf(t,user.id); if(!pl||busy) return; busy=true;
+  try{ const at=new Date().toISOString(); for(const p of pl.parts) await api.updatePart(p.id,{bank_set_at:at}); busy=false; await reload(); showToast(pl.checks?'Nice. Bagsy will check in on pay day.':'Nice. That’s your saving sorted.'); }
+  catch(e){ busy=false; fail(e); }
+}
 function tripView(t){
   const tot=total(t), sv=savedOf(t), pct=tot?Math.round(sv/tot*100):0, pt=partnerOf(t);
   const mine=t.parts.filter(p=>isMine(p)&&(p.method==='pot'||p.method==='account')&&p.saved<p.cost);
@@ -498,17 +555,20 @@ function tripView(t){
   <div class="row sm" style="gap:6px;margin-top:14px;color:var(--on-mast-muted)">${I(IC.refresh,15,2.4).replace('currentColor','var(--ok-mast)')}${nxt}</div></div></div><div class="pad" style="padding-top:12px">${banner()}`;
   if(t.surprise) h+=surpriseCard(t);
   if(pt&&!pt.joined) h+=`<div class="card" style="display:flex;flex-direction:column;gap:12px"><div class="row">${av(pt.id,44,t)}<div class="col"><span class="b" style="font-size:0.9412rem">Invite ${esc(pt.name)}</span><span class="cap muted">Send the link. They sign in with their email and the parts you set aside become theirs.</span></div></div><div class="codebox"><span class="cap muted">Invite code</span><span class="code-big">${esc(t.code)}</span></div><button class="btn" data-act="share" data-trip="${t.id}">${I(IC.share,18,2.2)} Share invite link</button></div>`;
+  h+=coverCard(t)+savingOffer(t);
   const owners = people.concat(t.parts.some(p=>!ownerKey(t,p))?[null]:[]);
   for(const who of owners){
     const ps=t.parts.filter(p=>ownerKey(t,p)===who); if(who===null&&!ps.length) continue;
     const s1=ps.reduce((s,p)=>s+Math.min(p.saved,p.cost),0), s2=ps.reduce((s,p)=>s+p.cost,0), mineCard = who===user.id;
     h+=`<div class="card" style="padding:16px 16px 0"><div class="ownhd">${who?av(who,48,t):`<span class="av I" style="width:44px;height:44px">?</span>`}<span class="col" style="flex:1;min-width:0"><span class="ownnm">${who===null?'Nobody yet':mineCard?'You':esc(nameOf(t,who))}</span>${s2?`<span class="cap muted">${money(s1)} of ${money(s2)} saved</span>`:''}</span>${s2?`<span class="ownpct">${Math.round(s1/s2*100)}%</span>`:''}</div>`;
     if(!ps.length) h+=`<p class="sm muted" style="margin:0 0 12px">Nothing bagsied yet.</p>`;
+    if(mineCard) h+=bankPrompt(t);
     for(const p of ps){ const st=status(p);
       h+=`<button class="prow" data-part="${p.id}" style="display:flex;gap:12px;padding:12px 0;width:100%;border:0;background:none;text-align:left">${partIcon(p.name)}<span class="col" style="gap:8px"><span class="row" style="align-items:flex-start;gap:8px"><span class="col"><span class="pnm">${esc(p.name)}</span><span class="cap muted">${dueCap(p)} · ${p.method==='none'&&!mineCard?'Not set up yet':how(p)}</span></span><span class="col" style="flex:none;align-items:flex-end"><span class="pam">${money(p.saved)}</span>${st.txt==='Packed'?PILL('ok','Packed',1):`<span class="cap muted" style="font-weight:500">of ${money(p.cost)}</span>`}</span></span><span class="bar" style="height:4px;position:relative"><i style="width:${p.cost?Math.min(100,p.saved/p.cost*100):0}%;background:${colOf(ownerKey(t,p),t)}"></i>${p.deposit>0&&p.deposit<p.cost?`<b class="depmark" style="left:${p.deposit/p.cost*100}%"></b>`:''}</span></span></button>`;
       if(st.k==='behind'){ const pace=st.pace||Math.ceil(st.short/Math.max(1,weeksTo(p.due)));
         const dw=earlyRows(p).length>1?'1st payment':'deposit'; const msg = st.dep==='late' ? `The ${money(p.deposit)} ${dw} for ${esc(p.name)} was due ${fmt(D(p.depositDue),false)}. Already paid it? Log it so it counts.`
           : st.dep ? `The ${esc(p.name)} ${dw} is behind. ${money(pace)} a week from now covers the ${money(p.deposit)} ${dw} by ${fmt(D(p.depositDue),false)}.`
+          : st.miss ? `${esc(p.name)}${st.miss.label?'’s '+st.miss.label:''} will be ${money(st.short)} short on ${fmt(D(st.miss.due),false)}.`
           : `${esc(p.name)} is behind. ${money(pace)} a week from now gets it there by ${fmt(D(p.due),false)}.`;
         h+=`<div class="notice" style="margin:4px 0 8px">${I(IC.warn,18,2)}<div class="col" style="gap:6px"><span>${msg}</span><span class="row" style="gap:16px">${mineCard?(st.dep==='late'?`<button class="link" style="padding:0;color:var(--ink)" data-log="${t.id}" data-for="${p.id}" data-amt0="${st.short}">Log the ${dw}</button>`:`<button class="link" style="padding:0;color:var(--ink)" data-part="${p.id}">Change how I save</button>`):`<button class="link" style="padding:0;color:var(--ink)" data-log="${t.id}" data-for="${p.id}">Help ${esc(nameOf(t,who))} out</button>`}</span></div></div>`; } }
     if(who!==null) h+=`<div class="divider"></div><button data-log="${t.id}" data-who="${who}" style="display:flex;align-items:center;justify-content:center;gap:8px;height:52px;width:100%;border:0;background:none;font-weight:600"><span style="width:24px;height:24px;border-radius:12px;background:${mineCard?'var(--yellow)':'var(--line-subtle)'};display:grid;place-items:center">${I(IC.plus,14,2.6)}</span>Log a saving${mineCard?'':' for '+esc(nameOf(t,who))}</button>`;
@@ -524,6 +584,7 @@ const AKIND = (e,t) => {
     case 'log': return { text:`${who} put ${money(d.amount)} into ${d.owner&&d.owner!==e.user_id?whose(d.owner):''}${esc(d.part)}`, meta:d.split&&d.saved==null?(d.split.length>1?(d.check?'Confirmed · ':'')+d.split.map(x=>money(x.amount)+' '+esc(x.part)).join(', '):(d.check?'Confirmed':'Logged')):`${d.check?'Confirmed · ':''}now ${money(d.saved)} of ${money(d.cost)}`, amt:'+'+money(d.amount), tag:d.saved!=null&&d.saved>=d.cost?'Packed':'', k:'ok', lead:'' };
     case 'plan': return { text:`${who} changed ${esc(d.part)} to ${esc(d.desc)}`, meta:esc(t.place) };
     case 'packed': return { text:`${esc(d.part)} ${/s$/i.test(d.part)?'are':'is'} packed`, meta:`${who} paid ${money(d.amount)} in full`, amt:money(d.amount), tag:'Packed', k:'ok', lead:'part:'+d.part };
+    case 'agreed': return { text:`${who} agreed the split for ${esc(t.place)}`, meta:'Who’s covering what' };
     case 'part': return { text:`${who} added ${esc(d.part)} to ${esc(t.place)}`, meta:money(d.cost) };
     default: return { text:`${who} updated ${esc(t.place)}`, meta:'' };
   }
@@ -539,6 +600,7 @@ function activity(){
     for(const p of t.parts){ const st=status(p); if(st.k!=='behind') continue; const k=ownerKey(t,p), mine=k===user.id, who=mine?'':nameOf(t,k)+'’s ';
       const pace=st.pace||Math.ceil((st.short||0)/Math.max(1,weeksTo(p.due)));
       todo.push(`<div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">${partIcon(p.name)}<div class="col"><span class="b" style="font-size:0.9412rem">${who}${esc(mine?p.name:p.name.toLowerCase())} ${/s$/i.test(p.name)?'are':'is'} behind</span><span class="cap muted">${esc(t.place)}${pace?` · about ${money(pace)} a week gets it there by ${fmt(D(p.due))}`:''}</span></div></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${mine?`<button class="btn s" data-log="${t.id}" data-for="${p.id}">Log a saving</button><button class="btn s sec" data-gopart="${t.id}|${p.id}">Change my plan</button>`:`<button class="btn s" data-log="${t.id}" data-for="${p.id}" data-who="${esc(k)}">Help ${esc(nameOf(t,k))} out</button><button class="btn s sec" data-open="${t.id}">See the trip</button>`}</div></div>`); }
+    { const s=agreeState(t); if(s&&s.pt.joined&&!s.okMe) todo.push(`<div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">${av(pt.id,40,t)}<div class="col"><span class="b" style="font-size:0.9412rem">${s.changed?'Agree the new split for ':'Agree the split for '}${esc(t.place)}</span><span class="cap muted">${s.okThem?esc(pt.name)+' has agreed. Have a look and say if you’re happy.':'See who’s covering what and say if you’re happy.'}</span></div></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="btn s" data-agree="${t.id}">Have a look</button><button class="btn s sec" data-open="${t.id}">See the trip</button></div></div>`); }
     if(pt&&!pt.joined) todo.push(`<div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">${av(pt.id,40,t)}<div class="col"><span class="b" style="font-size:0.9412rem">${esc(pt.name)} hasn’t joined ${esc(t.place)} yet</span><span class="cap muted">Send the invite code so they can see and save for their parts</span></div></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="btn s" data-act="share" data-trip="${t.id}">Send invite</button><button class="btn s sec" data-open="${t.id}">See the trip</button></div></div>`); }
   h+=todo.join('');
   if(!checks.length&&!todo.length){ const nx=nextCheck();
@@ -814,7 +876,7 @@ const friendly = e => { const m=String(e&&(e.message||e.error_description)||e); 
 function renderLayer(){
   const old=layer.querySelector('.sheet'), st=old?old.scrollTop:0, oldType=old?old.dataset.type:null;
   let h='';
-  if(sheet&&user&&A){ const f={saving:savingSheet,lump:lumpSheet,order:orderSheet,log:logSheet,avatar:avatarSheet,join:joinSheet,code:codeSheet,settings:settingsSheet,addPart:addPartSheet,feedback:feedbackSheet}[sheet.type]; if(f) h=f(); }
+  if(sheet&&user&&A){ const f={agree:agreeSheet,saving:savingSheet,lump:lumpSheet,order:orderSheet,log:logSheet,avatar:avatarSheet,join:joinSheet,code:codeSheet,settings:settingsSheet,addPart:addPartSheet,feedback:feedbackSheet}[sheet.type]; if(f) h=f(); }
   if(toast) h+=`<div class="toast" role="status"><span style="flex:1">${toast.msg}</span>${toast.undo?'<button data-act="undo">Undo</button>':''}</div>`;
   layer.innerHTML=h;
   const ns=layer.querySelector('.sheet'); if(ns&&old&&oldType===ns.dataset.type){ ns.style.animation='none'; ns.parentElement.style.animation='none'; ns.scrollTop=st; }
@@ -961,13 +1023,21 @@ function savingSheet(){
   ${d.method!=='adhoc'?`<label class="row" style="min-height:44px"><span class="col"><span class="b" style="font-size:0.9412rem">Check it went in</span><span class="cap muted">On payment day: “Did ${money(amt)} go in?” One tap to confirm.</span></span><input type="checkbox" class="switch" id="chk" ${d.checks?'checked':''}></label>`:''}`:''}
   <div style="display:flex;flex-direction:column;gap:10px"><button class="btn" data-act="saveSaving" ${busy?'disabled':''}>Save</button><span class="cap muted row" style="justify-content:center;gap:6px">${I(IC.lock,14,2)} Bagsy never moves your money. You set this up in your bank.</span></div>${logsBlock}${details}`}`);
 }
+/* logging goes to the person's total and Bagsy shares it across their parts, the same way their payment is shared.
+   Only a specific payment (a deposit that's due, a part paid in full) is logged against one part. */
+const logParts = (t,key) => t.parts.filter(p=>ownerKey(t,p)===key&&p.saved<p.cost&&p.method!=='paid');
+function logPreview(t,key,amt){ const ps=logParts(t,key); if(!ps.length||!(amt>0)) return '';
+  const sp=splitPayment(ps,amt); return `Goes to ${sp.map(x=>money(x.amount)+' '+esc(x.p.name)).join(', ').replace(/, ([^,]*)$/,' and $1')}`; }
 function logSheet(){
-  const t=trip(sheet.trip), d=sheet.draft, p=t.parts.find(x=>x.id===d.part);
-  return wrap('log','lt',`${sheetHead('lt','Log a saving')}
-  <div style="display:flex;flex-direction:column;gap:8px"><span class="b">Which part?</span>${t.parts.filter(x=>x.saved<x.cost).map(x=>`<button class="radio" role="radio" aria-checked="${d.part===x.id}" data-lpart="${x.id}"><span class="dot"></span><span class="col"><span class="b">${esc(x.name)}</span><span class="cap muted">${isMine(x)?'Your part':esc(nameOf(t,ownerKey(t,x)))+'’s part'} · ${money(x.saved)} of ${money(x.cost)}</span></span></button>`).join('')||'<p class="muted">Every part is packed.</p>'}</div>
-  ${p?`<div style="display:flex;flex-direction:column;gap:10px"><label class="b" for="lamt">How much went in?</label><div class="money" style="height:56px;background:#fff;border:1.5px solid var(--line-control)"><span class="b muted" style="font-size:1.2941rem">£</span><input id="lamt" inputmode="decimal" value="${d.amt||''}" placeholder="0" style="font-size:1.4118rem"></div><div class="chips">${[5,10,20,50].map(a=>`<button class="chip" data-lq="${a}" aria-pressed="${+d.amt===a}">${money(a)}</button>`).join('')}</div>
-  ${!isMine(p)?`<p class="cap muted" style="margin:0">This counts towards ${esc(nameOf(t,ownerKey(t,p)))}’s part. They’ll see you helped.</p>`:''}</div>
-  <button class="btn" data-act="doLog" ${busy?'disabled':''}>Log ${d.amt?money(d.amt):'it'}</button>`:''}
+  const t=trip(sheet.trip), d=sheet.draft, p=d.part&&t.parts.find(x=>x.id===d.part);
+  const key=p?ownerKey(t,p):d.who, mine=key===user.id, who=nameOf(t,key), ps=p?[p]:logParts(t,key), amt=+String(d.amt||'').replace(/[^\d.]/g,'');
+  const head=p?`${sheetHead('lt','Log a payment',esc(p.name)+' · '+money(p.saved)+' of '+money(p.cost))}`:sheetHead('lt',mine?'Log a saving':'Help '+esc(who)+' out',esc(t.place)+' · '+money(coverList(t,key).reduce((a,x)=>a+Math.min(x.saved,x.cost),0))+' of '+money(coverSum(t,key))+' saved');
+  if(!ps.length) return wrap('log','lt',`${head}<p class="muted" style="margin:0">${mine?'Everything you’re covering is packed.':esc(who)+'’s parts are all packed.'}</p>`);
+  return wrap('log','lt',`${head}
+  <div style="display:flex;flex-direction:column;gap:10px"><label class="b" for="lamt">How much went in?</label><div class="money" style="height:56px;background:#fff;border:1.5px solid var(--line-control)"><span class="b muted" style="font-size:1.2941rem">£</span><input id="lamt" inputmode="decimal" value="${d.amt||''}" placeholder="0" style="font-size:1.4118rem"></div><div class="chips">${[20,50,100,200].map(a=>`<button class="chip" data-lq="${a}" aria-pressed="${+d.amt===a}">${money(a)}</button>`).join('')}</div>
+  ${p?'':`<p class="cap muted" id="lprev" style="margin:0;min-height:1.1rem">${logPreview(t,key,amt)}</p>`}
+  ${!mine?`<p class="cap muted" style="margin:0">This counts towards ${esc(who)}’s side. They’ll see you helped.</p>`:''}</div>
+  <button class="btn" data-act="doLog" ${busy?'disabled':''}>Log ${d.amt?money(amt):'it'}</button>
   <span class="cap muted row" style="justify-content:center;gap:6px">${I(IC.lock,14,2)} Logging only records it. Bagsy never moves your money.</span>`);
 }
 /* pick a bag and a strap colour */
@@ -1033,11 +1103,12 @@ async function logSaving(tid,pid,amt,checkDue){
     showToast(`Logged. ${esc(p.name)} is now ${money(Math.min(saved,p.cost))} of ${money(p.cost)}.${pt&&pt.joined?' '+esc(pt.name)+' will see it.':''}`, async()=>{ await api.deleteLog(log.id); await api.deleteActivity(act.id); if(checkDue) await api.deleteReply(pid,checkDue); await reload(); });
   }catch(e){ busy=false; renderLayer(); fail(e); }
 }
+async function logTotal(tid,key,amt){ const t=trip(tid), ps=logParts(t,key); if(!ps.length) return; if(ps.length===1) return logSaving(tid,ps[0].id,amt); return logPlan(t,{parts:ps,rep:ps[0],owner:key.startsWith('partner:')?null:key},amt); }
 async function logPlan(t,pl,amt,checkDue){
   const split=splitPayment(pl.parts,amt); busy=true; renderLayer();
   try{ const logs=[]; for(const x of split) logs.push(await api.addLog({ trip_id:t.id, part_id:x.p.id, amount:x.amount, check_date:checkDue||null }));
     const names=split.map(x=>x.p.name), list=names.length>1?names.slice(0,-1).join(', ')+' and '+names[names.length-1]:names[0];
-    const act=await api.addActivity(t.id,'log',{ part:list, amount:amt, owner:user.id, split:split.map(x=>({part:x.p.name,amount:x.amount})), check:!!checkDue });
+    const act=await api.addActivity(t.id,'log',{ part:list, amount:amt, owner:pl.owner!==undefined?pl.owner:user.id, split:split.map(x=>({part:x.p.name,amount:x.amount})), check:!!checkDue });
     if(checkDue) await api.reply(t.id,pl.rep.id,checkDue,'yes');
     busy=false; sheet=null; await reload(); const pt=partnerOf(t);
     showToast(`Logged ${money(amt)}: ${split.map(x=>money(x.amount)+' to '+esc(x.p.name)).join(', ')}.${pt&&pt.joined?' '+esc(pt.name)+' will see it.':''}`, async()=>{ for(const l of logs) await api.deleteLog(l.id); await api.deleteActivity(act.id); if(checkDue) await api.deleteReply(pl.rep.id,checkDue); await reload(); });
@@ -1064,7 +1135,8 @@ document.addEventListener('click',async e=>{
   if(ds.open){ UI.screen={name:'trip',id:ds.open}; render(); view.scrollTop=0; return; }
   if(ds.gopart){ const [tid,pid]=ds.gopart.split('|'); UI.screen={name:'trip',id:tid}; render(); view.scrollTop=0; const t=trip(tid), p=t&&t.parts.find(x=>x.id===pid); if(!p) return; ds.part=pid; }
   if(ds.part){ const t=trip(UI.screen.id), p=t.parts.find(x=>x.id===ds.part), pl=planOf(t,ownerKey(t,p)), fq=pl?pl.freq:p.freq; sheet={type:'saving',trip:t.id,part:p.id,draft:{method:p.method==='none'?(pl?pl.method:'pot'):p.method,freq:fq,amt:pl?pl.amt:p.amt,payday:payDayOf(fq,pl?pl.scheduleFrom:(SCHED(p)?p.scheduleFrom:null)),oneoffs:pl?[...pl.oneoffs]:[],into:pl?pl.into:p.into,checks:pl?pl.checks:p.checks,name:p.name,cost:p.cost,due:p.due,owner:ownerKey(t,p),depOn:p.deposit>0,dep:p.deposit||'',depDue:p.depositDue||iso(addDays(TODAY,14)),rows:(p.instalments||(p.deposit>0?[{amount:p.deposit,due:p.depositDue||iso(addDays(TODAY,14))}]:[])).map(r=>({amount:String(r.amount),due:r.due})),hadInst:!!p.instalments}}; renderLayer(); return; }
-  if(ds.log){ const t=trip(ds.log); const pick=ds.for||(t.parts.find(x=>ownerKey(t,x)===(ds.who||user.id)&&x.saved<x.cost)||{}).id; sheet={type:'log',trip:t.id,draft:{part:pick,amt:ds.amt0?Math.round(+ds.amt0*100)/100:''}}; renderLayer(); return; }
+  if(ds.agree){ sheet={type:'agree',trip:ds.agree}; renderLayer(); return; }
+  if(ds.log){ const t=trip(ds.log); const pick=ds.for&&ds.amt0?ds.for:null, who=ds.who||(ds.for?ownerKey(t,t.parts.find(x=>x.id===ds.for)||{}):null)||user.id; sheet={type:'log',trip:t.id,draft:{part:pick,who,amt:ds.amt0?Math.round(+ds.amt0*100)/100:''}}; renderLayer(); return; }
   if(ds.eat&&plan){ plan.eat=ds.eat; render(); return; }
   if(ds.eatuse&&plan){ plan.parts[+ds.eati].cost=String(ds.eatuse); render(); return; }
   if(ds.lpart){ sheet.draft.part=ds.lpart; renderLayer(); return; }
@@ -1154,6 +1226,9 @@ document.addEventListener('click',async e=>{
     case 'addPlanPart': { const n=document.getElementById('newName').value.trim(), c=+document.getElementById('newCost').value.replace(/[^\d.]/g,''); if(n){ plan.parts.push({name:n,cost:c||0,on:true,owner:'me',due:iso(addDays(D(plan.start),-14))}); plan.adding=false; render(); } break; }
     case 'create': createTrip(); break;
     case 'closeSheet': sheet=null; renderLayer(); break;
+    case 'doAgree': agreeSplit(sheet.trip); break;
+    case 'noSave': ls.set('bagsy-nosave-'+ds.trip,true); render(); showToast('No problem. You can set it up from any part later.'); break;
+    case 'banked': markBanked(ds.trip); break;
     case 'irAdd': { const d=sheet.draft, last=d.rows[d.rows.length-1]; d.rows.push({amount:'',due:iso(addDays(D(last&&last.due||iso(TODAY)),30))}); sheet.open=true; renderLayer(); break; }
     case 'knockCancel': sheet.knock=null; renderLayer(); break;
     case 'knockSave': case 'knockKeep': { const k=sheet.knock, p=sheet.part; busy=true; renderLayer();
@@ -1204,7 +1279,7 @@ document.addEventListener('click',async e=>{
           renderLayer(); break; } }
       try{ await api.updatePart(p.id,{ name, cost:dc, due, deposit:rows.length?rows[0].amount:0, deposit_due:rows.length?rows[0].due:null, ...inst, ...ownerFields(t,d.owner) }); sheet=null; await reload(); showToast('Part updated.'); }catch(err){ fail(err); } break; }
     case 'deletePart': if(!sheet.confirmDel){ sheet.confirmDel=true; sheet.open=true; renderLayer(); break; } try{ await api.deletePart(sheet.part); sheet=null; await reload(); showToast('Part deleted.'); }catch(err){ fail(err); } break;
-    case 'doLog': { const v=+String(document.getElementById('lamt').value).replace(/[^\d.]/g,''); if(v>0) logSaving(sheet.trip,sheet.draft.part,Math.round(v*100)/100); else document.getElementById('lamt').focus(); break; }
+    case 'doLog': { const v=+String(document.getElementById('lamt').value).replace(/[^\d.]/g,''); if(v>0) (sheet.draft.part?logSaving(sheet.trip,sheet.draft.part,Math.round(v*100)/100):logTotal(sheet.trip,sheet.draft.who,Math.round(v*100)/100)); else document.getElementById('lamt').focus(); break; }
     case 'editPart': { sheet.open=true; renderLayer(); setTimeout(()=>{ const x=document.getElementById('pdet'); if(x) x.scrollIntoView({behavior:'smooth',block:'start'}); },50); } break;
     case 'cancelLog': sheet.editLog=null; sheet.confirmLogDel=false; renderLayer(); break;
     case 'saveLog': { const v=Math.round((+(document.getElementById('elamt')||{}).value||0)*100)/100; if(!(v>0)){ document.getElementById('elamt')?.focus(); break; }
@@ -1262,6 +1337,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.id==='lamt'&&sheet&&sheet.type==='log'){ sheet.draft.amt=t.value; const tt=trip(sheet.trip), pv=document.getElementById('lprev'), v=+String(t.value).replace(/[^\d.]/g,''); if(pv&&tt) pv.textContent=logPreview(tt,sheet.draft.who,v).replace(/&amp;/g,'&'); const b=document.querySelector('[data-act=doLog]'); if(b) b.textContent='Log '+(v>0?money(v):'it'); }
   if(t.id==='place'&&plan){ plan.place=t.value; plan.kind=null; const b=document.querySelector('[data-act=planNext]'); if(b) b.disabled=!(t.value.trim()&&(!plan.withPartner||plan.partnerName.trim())); document.querySelectorAll('[data-place]').forEach(c=>c.setAttribute('aria-pressed',c.dataset.place===t.value)); const sp=document.getElementById('scenePrev'); if(sp){ sp.innerHTML=scene({place:t.value}); sp.setAttribute('style',sceneBg({place:t.value})); } document.querySelectorAll('[data-kind]').forEach(c=>c.setAttribute('aria-pressed',c.dataset.kind===sceneKind({place:t.value}))); }
   if(t.id==='fbudget'&&find){ find.budget=t.value.replace(/[^\d]/g,''); const b=document.querySelector('[data-act=findGo]'); if(b) b.disabled=!(+find.budget>=50);
     const each=find.people>1?' each':'', m=document.getElementById('fmonthly'); if(m) m.innerHTML=`That’s about <b>${money(Math.ceil((+find.budget||0)/Math.max(1,monthsTo(find.month+'-15'))))} a month${each}</b> if you go in ${monthName(find.month)}`;
