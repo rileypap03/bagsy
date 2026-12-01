@@ -10,13 +10,16 @@ function planOf(t,key){
   return { parts:ps, rep:ps[0], amt: one?ps[0].amt:ps.reduce((a,p)=>a+(p.amt||0),0), freq:ps[0].freq, into:ps[0].into,
            checks:ps.some(p=>p.checks), scheduleFrom:ps[0].scheduleFrom, method:ps[0].method };
 }
-/* what still needs covering, as deadlines in date order */
+/* bookings come first: flights, stay, package holidays and anything with a deposit; spending money, food and days out after */
+const BOOKING=/flight|travel|train|ferry|stay|hotel|villa|apartment|accommodation|package|cruise|holiday|deposit/i;
+const tierOf = p => (p.deposit>0||BOOKING.test(p.name)) ? 0 : 1;
+/* what still needs covering: bookings first, then extras, each in date order */
 function buckets(ps){
   const b=[];
   for(const p of ps){ const rem=Math.max(0,p.cost-p.saved); if(!rem) continue; const dl=depLeft(p);
     if(dl&&D(p.depositDue)>=TODAY){ b.push({p,due:p.depositDue,need:dl,dep:true}); if(rem-dl>0) b.push({p,due:p.due,need:rem-dl}); }
     else b.push({p,due:p.due,need:rem}); }
-  return b.sort((a,c)=>D(a.due)-D(c.due));
+  return b.sort((a,c)=>tierOf(a.p)-tierOf(c.p)||D(a.due)-D(c.due));
 }
 /* pour each future payment into the soonest deadline that still needs money */
 function allocate(ps,amt,freq,anchor){
@@ -28,7 +31,12 @@ function allocate(ps,amt,freq,anchor){
   return b;
 }
 /* the smallest regular payment that meets every deadline */
-function suggestPlan(ps,freq,anchor){ let cum=0,a=1; for(const x of buckets(ps)){ cum+=x.need; a=Math.max(a,Math.ceil(cum/Math.max(1,payDates(freq,x.due,anchor).length))); } return a; }
+function suggestPlan(ps,freq,anchor){
+  const b=buckets(ps); if(!b.length) return 1; const total=b.reduce((a,x)=>a+x.need,0);
+  const meets=a=>allocate(ps,a,freq,anchor).every(x=>x.got>=x.need-0.5);
+  if(!meets(Math.ceil(total))) { let cum=0,a=1; for(const x of [...b].sort((m,n)=>D(m.due)-D(n.due))){ cum+=x.need; a=Math.max(a,Math.ceil(cum/Math.max(1,payDates(freq,x.due,anchor).length))); } return a; }
+  let lo=1, hi=Math.ceil(total); while(lo<hi){ const mid=(lo+hi)>>1; if(meets(mid)) hi=mid; else lo=mid+1; } return lo;
+}
 /* a part's share of its owner's plan */
 function partPlan(p){
   const t=(A&&A.trips||[]).find(x=>x.parts.includes(p)); if(!t) return null;

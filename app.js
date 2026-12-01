@@ -1,4 +1,4 @@
-window.BAGSY_VERSION='cc1d924d';
+window.BAGSY_VERSION='67c71b6a';
 {
 /* ---------- trip-type scenes: soft 3D illustrations, one per kind of trip ---------- */
 const PLACE_KIND = {lisbon:'coast',lisboa:'coast',barcelona:'coast',copenhagen:'city','københavn':'city',rome:'city',roma:'city',paris:'city',london:'city','new york':'city',tokyo:'city',berlin:'city',amsterdam:'city',bruges:'city',porto:'coast',madrid:'city',milan:'city',florence:'city',athens:'coast',nice:'coast',santorini:'coast',ibiza:'tropical',mallorca:'coast',bali:'tropical',cancun:'tropical',maldives:'tropical',dubai:'desert',marrakech:'desert',cairo:'desert',zermatt:'mountains',chamonix:'mountains',innsbruck:'mountains',reykjavik:'snow',cotswolds:'countryside',tuscany:'countryside',provence:'countryside',lapland:'snow',rovaniemi:'snow',tromsø:'snow',tromso:'snow','val thorens':'snow',courchevel:'snow',verbier:'snow','st anton':'snow',niseko:'snow',whistler:'snow','lake como':'lakes',como:'lakes','lake garda':'lakes',garda:'lakes',annecy:'lakes',lucerne:'lakes',luzern:'lakes',geneva:'lakes',bled:'lakes',hallstatt:'lakes','lake district':'lakes',windermere:'lakes',tenerife:'coast',lanzarote:'coast',crete:'coast',algarve:'coast',dubrovnik:'coast',split:'coast',phuket:'tropical',thailand:'tropical',mauritius:'tropical',barbados:'tropical',jamaica:'tropical','sri lanka':'tropical',prague:'city',vienna:'city',budapest:'city',seville:'city',krakow:'city',edinburgh:'city',petra:'desert',jordan:'desert','abu dhabi':'desert',wadi:'desert',scotland:'countryside',devon:'countryside',cornwall:'coast',dordogne:'countryside',yorkshire:'countryside'};
@@ -72,13 +72,16 @@ function planOf(t,key){
   return { parts:ps, rep:ps[0], amt: one?ps[0].amt:ps.reduce((a,p)=>a+(p.amt||0),0), freq:ps[0].freq, into:ps[0].into,
            checks:ps.some(p=>p.checks), scheduleFrom:ps[0].scheduleFrom, method:ps[0].method };
 }
-/* what still needs covering, as deadlines in date order */
+/* bookings come first: flights, stay, package holidays and anything with a deposit; spending money, food and days out after */
+const BOOKING=/flight|travel|train|ferry|stay|hotel|villa|apartment|accommodation|package|cruise|holiday|deposit/i;
+const tierOf = p => (p.deposit>0||BOOKING.test(p.name)) ? 0 : 1;
+/* what still needs covering: bookings first, then extras, each in date order */
 function buckets(ps){
   const b=[];
   for(const p of ps){ const rem=Math.max(0,p.cost-p.saved); if(!rem) continue; const dl=depLeft(p);
     if(dl&&D(p.depositDue)>=TODAY){ b.push({p,due:p.depositDue,need:dl,dep:true}); if(rem-dl>0) b.push({p,due:p.due,need:rem-dl}); }
     else b.push({p,due:p.due,need:rem}); }
-  return b.sort((a,c)=>D(a.due)-D(c.due));
+  return b.sort((a,c)=>tierOf(a.p)-tierOf(c.p)||D(a.due)-D(c.due));
 }
 /* pour each future payment into the soonest deadline that still needs money */
 function allocate(ps,amt,freq,anchor){
@@ -90,7 +93,12 @@ function allocate(ps,amt,freq,anchor){
   return b;
 }
 /* the smallest regular payment that meets every deadline */
-function suggestPlan(ps,freq,anchor){ let cum=0,a=1; for(const x of buckets(ps)){ cum+=x.need; a=Math.max(a,Math.ceil(cum/Math.max(1,payDates(freq,x.due,anchor).length))); } return a; }
+function suggestPlan(ps,freq,anchor){
+  const b=buckets(ps); if(!b.length) return 1; const total=b.reduce((a,x)=>a+x.need,0);
+  const meets=a=>allocate(ps,a,freq,anchor).every(x=>x.got>=x.need-0.5);
+  if(!meets(Math.ceil(total))) { let cum=0,a=1; for(const x of [...b].sort((m,n)=>D(m.due)-D(n.due))){ cum+=x.need; a=Math.max(a,Math.ceil(cum/Math.max(1,payDates(freq,x.due,anchor).length))); } return a; }
+  let lo=1, hi=Math.ceil(total); while(lo<hi){ const mid=(lo+hi)>>1; if(meets(mid)) hi=mid; else lo=mid+1; } return lo;
+}
 /* a part's share of its owner's plan */
 function partPlan(p){
   const t=(A&&A.trips||[]).find(x=>x.parts.includes(p)); if(!t) return null;
@@ -796,7 +804,7 @@ function lumpSheet(){
   const v=+(sheet.v||0), split=v>0?splitPayment(pl.parts,v):[];
   return wrap('lump','lt',`<span class="grab" aria-hidden="true"></span><div class="row"><div class="col"><span id="lt" style="font-size:1.1765rem;font-weight:700;letter-spacing:-.02em">Put in a one-off</span><span class="cap muted">${esc(t.place)} · on top of your ${money(pl.amt)} ${PER[pl.freq]}</span></div><button class="round" style="box-shadow:none;background:var(--surface-page)" data-act="closeSheet" aria-label="Close">${I(IC.close,18,2.4)}</button></div>
   <div class="money" style="height:56px;background:#fff;border:1.5px solid var(--line-control)"><span class="b muted">£</span><input id="lamt2" inputmode="decimal" enterkeyhint="done" placeholder="0" value="${sheet.v||''}" aria-label="Amount you put in"></div>
-  <div class="card" style="padding:4px 14px;background:var(--surface-page);box-shadow:none"><p class="cap muted b" style="margin:10px 0 4px">Where it goes, soonest first</p>${split.length?split.map((x,i)=>`<div class="row" style="padding:9px 0;${i?'border-top:1px solid var(--line-subtle)':''}"><span class="sm b" style="flex:1">${esc(x.p.name)}</span><span class="sm b">${money(x.amount)}</span></div>`).join(''):`<div class="cap muted" style="padding:10px 0">Type an amount to see how it’s shared.</div>`}</div>
+  <div class="card" style="padding:4px 14px;background:var(--surface-page);box-shadow:none"><p class="cap muted b" style="margin:10px 0 4px">Where it goes: bookings first</p>${split.length?split.map((x,i)=>`<div class="row" style="padding:9px 0;${i?'border-top:1px solid var(--line-subtle)':''}"><span class="sm b" style="flex:1">${esc(x.p.name)}</span><span class="sm b">${money(x.amount)}</span></div>`).join(''):`<div class="cap muted" style="padding:10px 0">Type an amount to see how it’s shared.</div>`}</div>
   <button class="btn" data-act="doLump" ${busy?'disabled':''}>Log it</button><span class="cap muted">Log it once you’ve moved it in your bank. Bagsy never moves money.</span>`);
 }
 function savingSheet(){
@@ -839,9 +847,9 @@ function savingSheet(){
   ${d.method==='pot'||d.method==='account'?`<div style="display:flex;flex-direction:column;gap:12px"><span class="b">How often</span><div class="seg" role="group" aria-label="How often">${[['week','Weekly'],['fortnight','Fortnightly'],['month','Monthly']].map(([f,l])=>`<button data-freq="${f}" aria-pressed="${d.freq===f}">${l}</button>`).join('')}</div>
   <label class="row" style="justify-content:space-between;min-height:44px"><span class="b">${d.freq==='month'?'Pay day':'Pay day each '+(d.freq==='week'?'week':'fortnight')}</span><select id="payday" class="field" style="width:auto;min-width:9em">${d.freq==='month'?Array.from({length:31},(_,i)=>i+1).map(n=>`<option value="${n}" ${n===(d.payday||27)?'selected':''}>${ORD(n)}${n>28?' (or last day)':''}</option>`).join(''):[1,2,3,4,5,6,0].map(n=>`<option value="${n}" ${n===(d.payday??5)?'selected':''}>${WDAY[n]}</option>`).join('')}</select></label>
   <div class="stepper"><button data-amt="-1" aria-label="Save £1 less">−</button><div class="col" style="text-align:center;align-items:center" aria-live="polite"><label class="amtin"><span aria-hidden="true">£</span><input id="samt" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Amount each time" value="${amt}" style="width:${String(amt).length+.6}ch"></label><span class="cap muted">${PER[d.freq]}, ${payWhen(d.freq,anc)}</span></div><button data-amt="1" aria-label="Save £1 more">+</button></div>
-  <div class="card" style="padding:4px 14px;background:var(--surface-page);box-shadow:none"><p class="cap muted b" style="margin:10px 0 4px">${sp.length>1?`One payment covers all ${sp.length} of your parts, soonest first`:'What it covers'}</p>${alloc.length?alloc.map((x,i)=>`<div class="row" style="padding:9px 0;${i?'border-top:1px solid var(--line-subtle)':''}"><span class="col" style="flex:1"><span class="sm b">${esc(x.p.name)}${x.dep?' deposit':''}</span><span class="cap muted">${money(x.need)} by ${fmt(D(x.due),false)}</span></span>${x.got>=x.need-0.5?`<span class="cap ok b" style="text-align:right">Covered by<br>${fmt(x.hit,false)}</span>`:!payDates(d.freq,x.due,anc).length?`<span class="col" style="align-items:flex-end;gap:4px">${PILL('behind',money(Math.round(x.need-x.got))+' short')}<span class="cap muted">No pay day before. Put in a one-off.</span></span>`:PILL('behind',money(Math.round(x.need-x.got))+' short')}</div>`).join(''):`<div class="sm" style="padding:10px 0">Nothing left to save.</div>`}</div>
+  <div class="card" style="padding:4px 14px;background:var(--surface-page);box-shadow:none"><p class="cap muted b" style="margin:10px 0 4px">${sp.length>1?`One payment covers all ${sp.length} of your parts: bookings first, then spending`:'What it covers'}</p>${alloc.length?alloc.map((x,i)=>`<div class="row" style="padding:9px 0;${i?'border-top:1px solid var(--line-subtle)':''}"><span class="col" style="flex:1"><span class="sm b">${esc(x.p.name)}${x.dep?' deposit':''}</span><span class="cap muted">${money(x.need)} by ${fmt(D(x.due),false)}</span></span>${x.got>=x.need-0.5?`<span class="cap ok b" style="text-align:right">Covered by<br>${fmt(x.hit,false)}</span>`:!payDates(d.freq,x.due,anc).length?`<span class="col" style="align-items:flex-end;gap:4px">${PILL('behind',money(Math.round(x.need-x.got))+' short')}<span class="cap muted">No pay day before. Put in a one-off.</span></span>`:PILL('behind',money(Math.round(x.need-x.got))+' short')}</div>`).join(''):`<div class="sm" style="padding:10px 0">Nothing left to save.</div>`}</div>
   ${alloc.some(x=>x.got<x.need-0.5)&&amt<psugg?`<button class="link" style="align-self:flex-start;padding:4px 0" data-act="sugg">Use ${money(psugg)} ${PER[d.freq]} to cover everything in time</button>`:''}
-  ${sp.length&&alloc.some(x=>x.got<x.need)?`<button class="btn s sec" data-act="lump">${I(IC.plus,14,2.6)} Put in a one-off</button><span class="cap muted" style="margin-top:-4px">Overtime or a bonus? It’s shared across your parts, soonest first.</span>`:''}</div>`:''}
+  ${sp.length&&alloc.some(x=>x.got<x.need)?`<button class="btn s sec" data-act="lump">${I(IC.plus,14,2.6)} Put in a one-off</button><span class="cap muted" style="margin-top:-4px">Overtime or a bonus? It goes to bookings first, then spending.</span>`:''}</div>`:''}
   ${d.method==='adhoc'&&rem?`<div class="notice">${I(IC.bulb,20,2)}<span>No schedule, that’s fine. To be ready by ${fmt(D(p.due),false)} you’d need about <b>${money(Math.ceil(rem/Math.max(1,weeksTo(p.due))))} a week</b>${dl&&D(p.depositDue)>=TODAY?`, and ${money(dl)} by ${fmt(D(p.depositDue),false)} for the deposit`:''}.</span></div>`:''}
   ${dl&&d.method!=='paid'?`<div class="notice">${I(IC.tick,18,2.4)}<div class="col" style="gap:6px"><span>Already paid the ${money(p.deposit)} deposit?</span><button class="link" style="padding:0;color:var(--ink);align-self:flex-start" data-log="${t.id}" data-for="${p.id}" data-amt0="${dl}">Log ${money(dl)} for the deposit</button></div></div>`:''}
   ${rem&&d.method!=='paid'?`<div class="notice">${I(IC.bulb,20,2)}<div class="col" style="gap:6px"><span>${p.saved?'Put more aside before you set this up?':'Already saved some towards this?'} Log it once and the plan above works out the rest from there.</span><button class="link" style="padding:0;color:var(--ink);align-self:flex-start" data-log="${t.id}" data-for="${p.id}">Log what I’ve already saved</button></div></div>`:''}
