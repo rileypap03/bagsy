@@ -1,4 +1,4 @@
-window.BAGSY_VERSION='e124b1e0';
+window.BAGSY_VERSION='4872e0d4';
 {
 /* ---------- trip-type scenes: soft 3D illustrations, one per kind of trip ---------- */
 const PLACE_KIND = {lisbon:'coast',lisboa:'coast',barcelona:'coast',copenhagen:'city','københavn':'city',rome:'city',roma:'city',paris:'city',london:'city','new york':'city',tokyo:'city',berlin:'city',amsterdam:'city',bruges:'city',porto:'coast',madrid:'city',milan:'city',florence:'city',athens:'coast',nice:'coast',santorini:'coast',ibiza:'tropical',mallorca:'coast',bali:'tropical',cancun:'tropical',maldives:'tropical',dubai:'desert',marrakech:'desert',cairo:'desert',zermatt:'mountains',chamonix:'mountains',innsbruck:'mountains',reykjavik:'snow',cotswolds:'countryside',tuscany:'countryside',provence:'countryside',lapland:'snow',rovaniemi:'snow',tromsø:'snow',tromso:'snow','val thorens':'snow',courchevel:'snow',verbier:'snow','st anton':'snow',niseko:'snow',whistler:'snow','lake como':'lakes',como:'lakes','lake garda':'lakes',garda:'lakes',annecy:'lakes',lucerne:'lakes',luzern:'lakes',geneva:'lakes',bled:'lakes',hallstatt:'lakes','lake district':'lakes',windermere:'lakes',tenerife:'coast',lanzarote:'coast',crete:'coast',algarve:'coast',dubrovnik:'coast',split:'coast',phuket:'tropical',thailand:'tropical',mauritius:'tropical',barbados:'tropical',jamaica:'tropical','sri lanka':'tropical',prague:'city',vienna:'city',budapest:'city',seville:'city',krakow:'city',edinburgh:'city',petra:'desert',jordan:'desert','abu dhabi':'desert',wadi:'desert',scotland:'countryside',devon:'countryside',cornwall:'coast',dordogne:'countryside',yorkshire:'countryside'};
@@ -290,6 +290,16 @@ function dueChecks(){
   return out;
 }
 
+/* the next "Did £x go in?" still to come, so Activity can say when it'll next need you */
+function nextCheck(){
+  if(!A) return null; let best=null;
+  for(const t of A.trips){ const pl=planOf(t,user.id); if(!pl) continue; const left=pl.parts.reduce((a,p)=>a+Math.max(0,p.cost-p.saved),0); if(!left) continue;
+    if(pl.checks&&pl.amt>0){ let d=D(pl.scheduleFrom), n=0; while(d<=TODAY&&n++<600) d=pl.freq==='fortnight'?addDays(d,14):stepPay(pl.freq,d,pl.scheduleFrom);
+      if(!best||d<best.d) best={ d, amt:Math.min(pl.amt,left), t }; }
+    for(const o of pl.oneoffs||[]){ const od=D(o.date); if(od>TODAY&&(!best||od<best.d)) best={ d:od, amt:Math.min(o.amount,left), t, oneoff:true }; } }
+  return best;
+}
+
 /* ---------- avatars ---------- */
 const newAv = () => ({ bag:hashPick(user&&user.id,BAGS), col:'mustard' });
 function colOf(key,t){
@@ -521,7 +531,8 @@ const AKIND = (e,t) => {
 function activity(){
   const checks=dueChecks();
   let h=`<div class="pad">${banner()}<div class="top"><h1>Activity</h1></div>`;
-  if(checks.length){ h+=`<h2 style="margin-top:4px">Needs you</h2>`; for(const c of checks){ const t=trip(c.trip), p=t.parts.find(x=>x.id===c.part);
+  h+=`<h2 style="margin-top:4px">Needs you</h2>`;
+  if(checks.length){ for(const c of checks){ const t=trip(c.trip), p=t.parts.find(x=>x.id===c.part);
     h+=`<div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">${c.plan?av(user.id,40,t):partIcon(p.name)}<div class="col"><span class="b" style="font-size:0.9412rem">Did ${c.oneoff?'your '+money(c.amt)+' one-off':money(c.amt)} go in?</span><span class="cap muted">${c.plan?'Your '+esc(t.place)+' saving for '+c.names.map(esc).join(', ').replace(/, ([^,]*)$/,' and $1'):esc(p.name)+' · '+esc(t.place)} · ${fmt(D(c.due))}${p.into?' into '+esc(p.into):''}</span></div></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="btn s" data-yes="${c.part}" data-due="${c.due}">Yes, it went in</button><button class="btn s sec" data-notyet="${c.part}" data-due="${c.due}">Not yet</button></div></div>`; } }
   const live=A.trips.filter(t=>D(t.start)>=TODAY), todo=[];
   for(const t of live){ const pt=partnerOf(t);
@@ -529,12 +540,15 @@ function activity(){
       const pace=st.pace||Math.ceil((st.short||0)/Math.max(1,weeksTo(p.due)));
       todo.push(`<div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">${partIcon(p.name)}<div class="col"><span class="b" style="font-size:0.9412rem">${who}${esc(mine?p.name:p.name.toLowerCase())} ${/s$/i.test(p.name)?'are':'is'} behind</span><span class="cap muted">${esc(t.place)}${pace?` · about ${money(pace)} a week gets it there by ${fmt(D(p.due))}`:''}</span></div></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${mine?`<button class="btn s" data-log="${t.id}" data-for="${p.id}">Log a saving</button><button class="btn s sec" data-gopart="${t.id}|${p.id}">Change my plan</button>`:`<button class="btn s" data-log="${t.id}" data-for="${p.id}" data-who="${esc(k)}">Help ${esc(nameOf(t,k))} out</button><button class="btn s sec" data-open="${t.id}">See the trip</button>`}</div></div>`); }
     if(pt&&!pt.joined) todo.push(`<div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">${av(pt.id,40,t)}<div class="col"><span class="b" style="font-size:0.9412rem">${esc(pt.name)} hasn’t joined ${esc(t.place)} yet</span><span class="cap muted">Send the invite code so they can see and save for their parts</span></div></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="btn s" data-act="share" data-trip="${t.id}">Send invite</button><button class="btn s sec" data-open="${t.id}">See the trip</button></div></div>`); }
-  if(todo.length){ if(!checks.length) h+=`<h2 style="margin-top:4px">Needs you</h2>`; h+=todo.join(''); }
+  h+=todo.join('');
+  if(!checks.length&&!todo.length){ const nx=nextCheck();
+    h+=`<div class="card row" style="gap:12px">${`<span style="width:40px;height:40px;border-radius:20px;background:var(--surface-page);color:var(--ok);display:grid;place-items:center;flex:none">${I(IC.tick,20,2.6)}</span>`}<div class="col"><span class="b" style="font-size:0.9412rem">Nothing to check today</span><span class="cap muted">${nx?`Next: ${nx.oneoff?'your '+money(nx.amt)+' one-off':money(nx.amt)} on ${fmt(nx.d)} for ${esc(nx.t.place)}`:'When a payment day comes round, Bagsy asks here if it went in'}</span></div></div>`; }
   const rows=A.activity.map(e=>({e,t:trip(e.trip_id)})).filter(x=>x.t);
-  if(!rows.length&&!checks.length&&!todo.length) h+=`<div class="card" style="text-align:center"><p class="muted" style="margin:0">Nothing yet. When you or your partner plan, log or change something, it shows up here.</p></div>`;
+  h+=`<h2 style="margin-top:24px">What’s happened</h2>`;
+  if(!rows.length) h+=`<div class="card" style="text-align:center"><p class="muted" style="margin:0">Nothing yet. When you or your partner plan, log or change something, it shows up here.</p></div>`;
   const mon=addDays(TODAY,-((TODAY.getUTCDay()+6)%7)), lab=day=>{ const x=D(day), n=Math.round((TODAY-x)/DAY); return n<=0?'Today':n===1?'Yesterday':x>=mon?'Earlier this week':x>=addDays(mon,-7)?'Last week':'Earlier'; };
   const groups={}; for(const r of rows){ const g=lab(localDay(r.e.created_at)); (groups[g]=groups[g]||[]).push(r); }
-  for(const g of ['Today','Yesterday','Earlier this week','Last week','Earlier']) if(groups[g]){ h+=`<h2>${g}</h2><div class="card" style="padding:4px 16px">`+groups[g].map(({e,t},i)=>{
+  for(const g of ['Today','Yesterday','Earlier this week','Last week','Earlier']) if(groups[g]){ h+=`<div class="grp">${g}</div><div class="card" style="padding:4px 16px">`+groups[g].map(({e,t},i)=>{
     const x=AKIND(e,t), dd=new Date(e.created_at), when=g==='Today'||g==='Yesterday'?dd.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):g==='Earlier'?fmt(D(localDay(e.created_at)),false):DN[dd.getDay()];
     const lead = x.lead&&x.lead.startsWith('part:')?partIcon(x.lead.slice(5)).replace('class="ico img"','class="ico img" style="width:36px;height:36px"').replace('<img ','<img style="width:40px;height:40px;margin:-2px" '):av(e.user_id,40,t);
     const pname=(x.lead&&x.lead.startsWith('part:')?x.lead.slice(5):(e.data&&e.data.part))||'', pp=pname&&t.parts.find(q=>q.name===pname);
@@ -815,7 +829,12 @@ function showSplash(){
  v.onerror=()=>setTimeout(endSplash,800);
   /* if the phone won't autoplay (Low Power Mode does this), show the finished splash still for a moment instead of a play button */
   let still=false; const fallback=()=>{ if(still||splashSeen) return; still=true; v.remove(); const im=document.createElement('img'); im.src='img/splash-end.jpg'; im.alt=''; im.style.cssText='width:100%;height:100%;object-fit:cover'; el.insertBefore(im,el.firstChild); logo.classList.add('on'); setTimeout(endSplash,1400); };
-  const go=()=>v.play().catch(fallback); go(); setTimeout(()=>{ if(v.paused&&v.currentTime===0) fallback(); },900); setTimeout(endSplash,7000);
+  /* only show the still when the phone has really refused to play (NotAllowedError: Low Power Mode, autoplay off).
+     A slow download or an interrupted first play() used to land here too, which is why the closed case showed up on a fresh open after an update. */
+  let tries=0; const go=()=>v.play().catch(e=>{ if(e&&e.name==='NotAllowedError') return fallback(); if(tries++<2) v.addEventListener('canplay',go,{once:true}); else fallback(); }); go();
+  setTimeout(()=>{ if(v.paused&&v.currentTime===0&&v.readyState>=2) fallback(); },1200);   // loaded but sitting still: autoplay blocked without telling us
+  setTimeout(()=>{ if(v.currentTime===0) fallback(); },3000);                                // still nothing after 3s (very slow connection): don't leave a blank yellow screen
+  setTimeout(endSplash,7000);
 
 }
 function setTheme(c){ if(innerWidth<520){ document.documentElement.style.background=c; document.body.style.background=c; } }
