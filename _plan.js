@@ -1,0 +1,44 @@
+/* ---------- one payment per person, shared across their parts ----------
+   Each person sets one regular payment for a trip. It's stored on every part they're saving for
+   with a schedule (pot or account), and Bagsy shares each payment out: the deadline that's soonest
+   gets filled first. A deposit is just an earlier deadline. Paid-in-full and as-and-when parts sit outside it. */
+const SCHED = p => p.method==='pot'||p.method==='account';
+function planParts(t,key){ return t.parts.filter(p=>ownerKey(t,p)===key&&SCHED(p)).sort((a,b)=>String(a.created).localeCompare(String(b.created))||String(a.id).localeCompare(String(b.id))); }
+function planOf(t,key){
+  const ps=planParts(t,key); if(!ps.length) return null;
+  const one=ps.every(p=>p.amt===ps[0].amt&&p.freq===ps[0].freq&&p.scheduleFrom===ps[0].scheduleFrom);
+  return { parts:ps, rep:ps[0], amt: one?ps[0].amt:ps.reduce((a,p)=>a+(p.amt||0),0), freq:ps[0].freq, into:ps[0].into,
+           checks:ps.some(p=>p.checks), scheduleFrom:ps[0].scheduleFrom, method:ps[0].method };
+}
+/* what still needs covering, as deadlines in date order */
+function buckets(ps){
+  const b=[];
+  for(const p of ps){ const rem=Math.max(0,p.cost-p.saved); if(!rem) continue; const dl=depLeft(p);
+    if(dl&&D(p.depositDue)>=TODAY){ b.push({p,due:p.depositDue,need:dl,dep:true}); if(rem-dl>0) b.push({p,due:p.due,need:rem-dl}); }
+    else b.push({p,due:p.due,need:rem}); }
+  return b.sort((a,c)=>D(a.due)-D(c.due));
+}
+/* pour each future payment into the soonest deadline that still needs money */
+function allocate(ps,amt,freq,anchor){
+  const b=buckets(ps).map(x=>({...x,got:0,hit:null})); if(!b.length||!(amt>0)) return b;
+  const dates=payDates(freq,b[b.length-1].due,anchor);
+  for(const d of dates){ let left=amt;
+    for(const x of b){ if(left<=0) break; if(x.got>=x.need||D(x.due)<=d) continue;
+      const put=Math.min(left,x.need-x.got); x.got+=put; left-=put; if(x.got>=x.need) x.hit=d; } }
+  return b;
+}
+/* the smallest regular payment that meets every deadline */
+function suggestPlan(ps,freq,anchor){ let cum=0,a=1; for(const x of buckets(ps)){ cum+=x.need; a=Math.max(a,Math.ceil(cum/Math.max(1,payDates(freq,x.due,anchor).length))); } return a; }
+/* a part's share of its owner's plan */
+function partPlan(p){
+  const t=(A&&A.trips||[]).find(x=>x.parts.includes(p)); if(!t) return null;
+  const pl=planOf(t,ownerKey(t,p)); if(!pl||!pl.parts.includes(p)) return null;
+  const al=allocate(pl.parts,pl.amt,pl.freq,pl.scheduleFrom); return { t, pl, al, mine:al.filter(x=>x.p===p) };
+}
+/* split one payment across the plan's parts, soonest deadline first: [{p, amount}] */
+function splitPayment(ps,amt){
+  const out=new Map(); let left=amt;
+  for(const x of buckets(ps)){ if(left<=0) break; const put=Math.min(left,x.need); out.set(x.p,(out.get(x.p)||0)+put); left-=put; }
+  if(left>0&&ps.length){ const last=ps[ps.length-1]; out.set(last,(out.get(last)||0)+left); }
+  return [...out].map(([p,a])=>({p,amount:Math.round(a*100)/100})).filter(x=>x.amount>0);
+}
