@@ -262,3 +262,18 @@ input[type=date].field::-webkit-date-and-time-value{text-align:left;margin:0}
 
 .kb .tabs{opacity:0;pointer-events:none;transform:translateY(12px);transition:opacity .15s,transform .15s}
 a.link{text-decoration:none}
+/* trip funding: what the payment covers */
+.fund{display:flex;gap:2px;height:12px;border-radius:999px;overflow:hidden;background:var(--track,#EFEAE0)}
+.fund i{display:block;height:100%}
+.fund i.gap{background:repeating-linear-gradient(135deg,#EFEAE0 0 5px,#D6DAD8 5px 8px)}
+.frow{display:flex;align-items:center;gap:10px;padding:12px 0}
+.frow+.frow{border-top:1px solid var(--line-subtle)}
+.frow .ico{flex:none}
+.fnum{flex:none;width:18px;text-align:center;font-size:0.7647rem;font-weight:700;color:var(--ink-muted,#5E636A)}
+.mini{display:block;height:6px;border-radius:999px;background:#EFEAE0;overflow:hidden;margin:6px 0 2px;max-width:180px}
+.mini i{display:block;height:100%;border-radius:999px}
+.notice.warm{font-size:0.8824rem;line-height:1.3rem}
+.notice.warm .btn{width:100%}
+.btn.fixb{display:flex!important;justify-content:space-between!important;padding:0 18px}
+.round.sm{width:36px;height:36px;box-shadow:none;background:#fff;border:1px solid var(--line-control)}
+.round.sm[disabled]{opacity:.35}

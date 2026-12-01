@@ -27,6 +27,8 @@ function buckets(ps){
       if(need<=0) continue;
       if(!r.final&&D(r.due)<TODAY){ carry=need; continue; }   // a date that's passed: roll what's owed into the next payment
       b.push({p,due:r.due,need,dep:!r.final,label:r.label}); } }
+  // your own order, if you've set one; otherwise bookings first, then everything else, each by date
+  if(ps.some(x=>x.coverOrder!=null)) return b.sort((a,c)=>(a.p.coverOrder??99)-(c.p.coverOrder??99)||D(a.due)-D(c.due));
   return b.sort((a,c)=>tierOf(a.p)-tierOf(c.p)||D(a.due)-D(c.due));
 }
 /* pour each future payment into the soonest deadline that still needs money */
