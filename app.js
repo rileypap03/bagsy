@@ -1,4 +1,4 @@
-window.BAGSY_VERSION='90012ff7';
+window.BAGSY_VERSION='cbfa095d';
 {
 /* ---------- trip-type scenes: soft 3D illustrations, one per kind of trip ---------- */
 const PLACE_KIND = {lisbon:'coast',lisboa:'coast',barcelona:'coast',copenhagen:'city','københavn':'city',rome:'city',roma:'city',paris:'city',london:'city','new york':'city',tokyo:'city',berlin:'city',amsterdam:'city',bruges:'city',porto:'coast',madrid:'city',milan:'city',florence:'city',athens:'coast',nice:'coast',santorini:'coast',ibiza:'tropical',mallorca:'coast',bali:'tropical',cancun:'tropical',maldives:'tropical',dubai:'desert',marrakech:'desert',cairo:'desert',zermatt:'mountains',chamonix:'mountains',innsbruck:'mountains',reykjavik:'snow',cotswolds:'countryside',tuscany:'countryside',provence:'countryside',lapland:'snow',rovaniemi:'snow',tromsø:'snow',tromso:'snow','val thorens':'snow',courchevel:'snow',verbier:'snow','st anton':'snow',niseko:'snow',whistler:'snow','lake como':'lakes',como:'lakes','lake garda':'lakes',garda:'lakes',annecy:'lakes',lucerne:'lakes',luzern:'lakes',geneva:'lakes',bled:'lakes',hallstatt:'lakes','lake district':'lakes',windermere:'lakes',tenerife:'coast',lanzarote:'coast',crete:'coast',algarve:'coast',dubrovnik:'coast',split:'coast',phuket:'tropical',thailand:'tropical',mauritius:'tropical',barbados:'tropical',jamaica:'tropical','sri lanka':'tropical',prague:'city',vienna:'city',budapest:'city',seville:'city',krakow:'city',edinburgh:'city',petra:'desert',jordan:'desert','abu dhabi':'desert',wadi:'desert',scotland:'countryside',devon:'countryside',cornwall:'coast',dordogne:'countryside',yorkshire:'countryside'};
@@ -1411,7 +1411,19 @@ if('serviceWorker' in navigator && location.protocol==='https:' && !api.preview)
 // so remember where each control's pill was and slide from there to the new choice.
 const segLast={};
 function segKey(seg){ const b=seg.querySelector('button'); if(!b) return ''; const a=[...b.attributes].find(x=>x.name.startsWith('data-')); return a?a.name+'='+(a.name==='data-w'?'':a.value)+'|'+(b.dataset.owner||''):b.textContent; }
-function segSync(root){ (root.querySelectorAll?root:document).querySelectorAll('.seg').forEach(seg=>{ const bs=[...seg.querySelectorAll(':scope>button')]; const i=bs.findIndex(b=>b.getAttribute('aria-pressed')==='true'); seg.style.setProperty('--n',bs.length); if(i<0){ seg.style.removeProperty('--i'); return; } const k=segKey(seg), was=segLast[k]; segLast[k]=i; if(was!=null&&was!==i&&!seg.dataset.segDone){ seg.style.setProperty('--i',was); seg.dataset.segDone=1; requestAnimationFrame(()=>requestAnimationFrame(()=>seg.style.setProperty('--i',i))); } else { seg.style.setProperty('--i',i); seg.dataset.segDone=1; } }); }
+/* segmented controls: the white pill glides and swells like the tab bar's (0.6s, same curves).
+   Sheets redraw on every tap, so the pill is moved with the Web Animations API from where it was, not by a CSS transition. */
+const segCalm = matchMedia('(prefers-reduced-motion: reduce)');
+function segSync(root){ (root.querySelectorAll?root:document).querySelectorAll('.seg').forEach(seg=>{
+  const bs=[...seg.querySelectorAll(':scope>button')]; const i=bs.findIndex(b=>b.getAttribute('aria-pressed')==='true'); seg.style.setProperty('--n',bs.length);
+  let pill=seg.querySelector(':scope>.segpill'); if(!pill){ pill=document.createElement('span'); pill.className='segpill'; pill.setAttribute('aria-hidden','true'); seg.prepend(pill); }
+  if(i<0){ seg.style.removeProperty('--i'); return; }
+  const k=segKey(seg), was=segLast[k]; segLast[k]=i;
+  if(String(seg.style.getPropertyValue('--i'))!==String(i)) seg.style.setProperty('--i',i);
+  if(was!=null&&was!==i&&!segCalm.matches&&pill.animate){
+    pill.animate([{translate:`${(was-i)*100}% 0`},{translate:'0 0'}],{duration:600,easing:'cubic-bezier(.22,1,.36,1)'});
+    pill.animate([{scale:'1'},{scale:'1.07 1.1',offset:.4},{scale:'1'}],{duration:600,easing:'cubic-bezier(.37,0,.2,1)'}); }
+}); }
 new MutationObserver(()=>segSync(document)).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-pressed']});
 
 // Status bar colour follows the page: the trip's sky while its scene is at the top, light grey once you scroll past.
