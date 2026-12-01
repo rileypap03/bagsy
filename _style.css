@@ -8,7 +8,7 @@
 --surface-page:#F1F3F2;--surface-card:#FFFFFF;--ink:#111214;--ink-muted:#555A61;--line-subtle:#ECEEED;--line:#DADEDC;--line-control:#8C928F;
 --yellow:#FFC53D;--yellow-soft:#FFF6DB;--brass:#C29330;--brass-deep:#8C6A24;--brass-light:#E2C27A;--brass-darkest:#5C4515;--track:#EFEAE0;
 --ok:#137A3F;--behind:#A4520C;--notice-icon:#8A5A00;--notice-ink:#3D3112;--masthead:#22408C;--on-mast-muted:#D5DEFA;--ok-mast:#8BE6B0;
---shadow-card:0 2px 12px rgba(17,18,20,.06),0 1px 2px rgba(17,18,20,.04);--shadow-sheet:0 -4px 20px rgba(17,18,20,.08)}
+--shadow-card:0 0 0 1px rgba(17,18,20,.05),0 1px 3px rgba(17,18,20,.05),0 4px 16px rgba(17,18,20,.06);--shadow-sheet:0 -4px 20px rgba(17,18,20,.08)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
 html{font-size:17px;font:-apple-system-body;font-family:Inter,system-ui,-apple-system,sans-serif}
@@ -39,7 +39,7 @@ button{cursor:pointer}
 .ico svg{width:28px;height:28px}.ico.img{background:none;border-radius:0}.ico img{width:50px;height:50px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(60,40,0,.18))}
 .av{width:32px;height:32px;border-radius:50%;object-fit:cover;display:grid;place-items:center;font-weight:700;font-size:0.7647rem;flex:none}
 .av.P{background:var(--yellow)}.av.I{background:#EADBC0;color:var(--brass-darkest)}
-.bar{height:6px;background:var(--track);border-radius:3px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--brass);border-radius:3px}
+.bar{height:6px;background:#E6E8E7;border-radius:3px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--brass);border-radius:3px}
 .split{display:flex;gap:3px;height:6px}.split>span{border-radius:3px;overflow:hidden;background:rgba(255,255,255,.22)}.split>span>i{display:block;height:100%;background:#fff}
 .splitc{display:flex;gap:3px;height:6px}.splitc>span{border-radius:3px}
 .notice{background:var(--yellow-soft);border-radius:12px;padding:12px;display:flex;gap:12px;color:var(--notice-ink);font-size:0.8235rem;line-height:1.1765rem}
