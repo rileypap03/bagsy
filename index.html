@@ -372,8 +372,11 @@ input[type=date].field::-webkit-date-and-time-value{text-align:left;margin:0}
 .ptick:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 
 /* sheet header stays put while the sheet scrolls */
-.sheet > .row:has(> [data-act="closeSheet"]){position:sticky;top:-8px;z-index:5;background:#fff;margin:0 -16px;padding:12px 16px 10px;box-shadow:0 1px 0 var(--line-subtle)}
-.sheet > .grab{position:sticky;top:-8px;z-index:6}
+.sheet > .row:has(> [data-act="closeSheet"]){position:sticky;top:-8px;z-index:5;background:#fff;margin:-8px -16px 0;padding:24px 16px 12px;box-shadow:0 1px 0 var(--line-subtle);border-radius:24px 24px 0 0;touch-action:none;cursor:grab}
+.sheet > .row:has(> [data-act="closeSheet"])::before{content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);width:36px;height:5px;border-radius:3px;background:var(--line)}
+.sheet > .grab:has(+ .row > [data-act="closeSheet"]){display:none}
+.sheet.dragging{transition:none!important;animation:none!important}
+.sheet.letgo{transition:transform .22s ease-out}
 
 </style>
 </head>

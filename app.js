@@ -1,4 +1,4 @@
-window.BAGSY_VERSION='aa71615e';
+window.BAGSY_VERSION='a82c65a0';
 {
 /* ---------- trip-type scenes: soft 3D illustrations, one per kind of trip ---------- */
 const PLACE_KIND = {lisbon:'coast',lisboa:'coast',barcelona:'coast',copenhagen:'city','københavn':'city',rome:'city',roma:'city',paris:'city',london:'city','new york':'city',tokyo:'city',berlin:'city',amsterdam:'city',bruges:'city',porto:'coast',madrid:'city',milan:'city',florence:'city',athens:'coast',nice:'coast',santorini:'coast',ibiza:'tropical',mallorca:'coast',bali:'tropical',cancun:'tropical',maldives:'tropical',dubai:'desert',marrakech:'desert',cairo:'desert',zermatt:'mountains',chamonix:'mountains',innsbruck:'mountains',reykjavik:'snow',cotswolds:'countryside',tuscany:'countryside',provence:'countryside',lapland:'snow',rovaniemi:'snow',tromsø:'snow',tromso:'snow','val thorens':'snow',courchevel:'snow',verbier:'snow','st anton':'snow',niseko:'snow',whistler:'snow','lake como':'lakes',como:'lakes','lake garda':'lakes',garda:'lakes',annecy:'lakes',lucerne:'lakes',luzern:'lakes',geneva:'lakes',bled:'lakes',hallstatt:'lakes','lake district':'lakes',windermere:'lakes',tenerife:'coast',lanzarote:'coast',crete:'coast',algarve:'coast',dubrovnik:'coast',split:'coast',phuket:'tropical',thailand:'tropical',mauritius:'tropical',barbados:'tropical',jamaica:'tropical','sri lanka':'tropical',prague:'city',vienna:'city',budapest:'city',seville:'city',krakow:'city',edinburgh:'city',petra:'desert',jordan:'desert','abu dhabi':'desert',wadi:'desert',scotland:'countryside',devon:'countryside',cornwall:'coast',dordogne:'countryside',yorkshire:'countryside'};
@@ -1168,5 +1168,17 @@ function checkReveal(){
   const x=A.forMe.find(y=>y.revealed_at&&(y.trip_id===want||!seen.includes(y.trip_id))); if(want) ls.set('bagsy-open-surprise',null);
   if(x) setTimeout(()=>showReveal(x),400);
 }
+
+/* drag a sheet's header down to close it */
+(function(){ let sh=null,hd=null,y0=0,dy=0,t0=0;
+  document.addEventListener('pointerdown',e=>{ const h=e.target.closest('.sheet > .row'); if(!h||!h.querySelector(':scope > [data-act="closeSheet"]')||e.target.closest('button,a,input')) return;
+    sh=h.closest('.sheet'); hd=h; y0=e.clientY; dy=0; t0=Date.now(); sh.classList.add('dragging'); try{h.setPointerCapture(e.pointerId);}catch(_){} },{passive:true});
+  document.addEventListener('pointermove',e=>{ if(!sh) return; dy=Math.max(0,e.clientY-y0); sh.style.transform=`translateY(${dy}px)`; },{passive:true});
+  const end=()=>{ if(!sh) return; const s=sh, fast=dy>40&&(Date.now()-t0)<250; s.classList.remove('dragging'); s.classList.add('letgo');
+    if(dy>120||fast){ s.style.transform='translateY(100%)'; setTimeout(()=>{ const b=s.querySelector('[data-act="closeSheet"]'); if(b) b.click(); },180); }
+    else { s.style.transform=''; setTimeout(()=>s.classList.remove('letgo'),240); }
+    sh=null; hd=null; };
+  document.addEventListener('pointerup',end); document.addEventListener('pointercancel',end);
+})();
 
 }

@@ -1106,3 +1106,15 @@ function checkReveal(){
   const x=A.forMe.find(y=>y.revealed_at&&(y.trip_id===want||!seen.includes(y.trip_id))); if(want) ls.set('bagsy-open-surprise',null);
   if(x) setTimeout(()=>showReveal(x),400);
 }
+
+/* drag a sheet's header down to close it */
+(function(){ let sh=null,hd=null,y0=0,dy=0,t0=0;
+  document.addEventListener('pointerdown',e=>{ const h=e.target.closest('.sheet > .row'); if(!h||!h.querySelector(':scope > [data-act="closeSheet"]')||e.target.closest('button,a,input')) return;
+    sh=h.closest('.sheet'); hd=h; y0=e.clientY; dy=0; t0=Date.now(); sh.classList.add('dragging'); try{h.setPointerCapture(e.pointerId);}catch(_){} },{passive:true});
+  document.addEventListener('pointermove',e=>{ if(!sh) return; dy=Math.max(0,e.clientY-y0); sh.style.transform=`translateY(${dy}px)`; },{passive:true});
+  const end=()=>{ if(!sh) return; const s=sh, fast=dy>40&&(Date.now()-t0)<250; s.classList.remove('dragging'); s.classList.add('letgo');
+    if(dy>120||fast){ s.style.transform='translateY(100%)'; setTimeout(()=>{ const b=s.querySelector('[data-act="closeSheet"]'); if(b) b.click(); },180); }
+    else { s.style.transform=''; setTimeout(()=>s.classList.remove('letgo'),240); }
+    sh=null; hd=null; };
+  document.addEventListener('pointerup',end); document.addEventListener('pointercancel',end);
+})();
