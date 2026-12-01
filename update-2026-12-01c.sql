@@ -6,3 +6,6 @@ alter table public.trips add column if not exists agreed jsonb;
 
 -- when someone said their standing order (or pot transfer) is set up in their bank
 alter table public.parts add column if not exists bank_set_at timestamptz;
+
+-- make the API see the new columns straight away
+notify pgrst, 'reload schema';
