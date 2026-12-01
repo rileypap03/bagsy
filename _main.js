@@ -69,7 +69,7 @@ function applyNav(){ if(!navQ||!A) return; const q=navQ; navQ=null; sheet=null;
 let push = { on:false, known:false, busy:false, key:'' };   // notifications on this phone
 
 function shape(raw, uid){
-  const profiles = {}; for(const p of raw.profiles) profiles[p.id]=p;
+  const profiles = {}; for(const p of raw.profiles) profiles[p.id]={...p,name:nameCase(p.name)};
   const trips = raw.trips.map(t=>{
     const members = raw.members.filter(m=>m.trip_id===t.id).map(m=>m.user_id);
     const logs = raw.logs.filter(l=>l.trip_id===t.id);
@@ -77,7 +77,7 @@ function shape(raw, uid){
       id:p.id, name:p.name, cost:+p.cost, owner:p.owner, forPartner:p.for_partner, due:p.due, method:p.method, freq:p.freq, amt:+p.amount,
       into:p.into_label||'', checks:p.checks, scheduleFrom:p.schedule_from, created:p.created_at, deposit:+p.deposit||0, depositDue:p.deposit_due||null, instalments:Array.isArray(p.instalments)&&p.instalments.length?p.instalments.map(r=>({amount:+r.amount,due:r.due})):null, oneoffs:Array.isArray(p.oneoffs)?p.oneoffs.map(o=>({amount:+o.amount,date:o.date})):[],
       saved: logs.filter(l=>l.part_id===p.id).reduce((s,l)=>s+(+l.amount),0) }));
-    return { id:t.id, place:t.place, kind:t.kind, start:t.start_date, nights:t.nights, partnerName:t.partner_name||'', code:t.invite_code, createdBy:t.created_by, members, parts, logs, type:t.trip_type||'holiday', surprise:!!t.surprise, sur:(raw.surprises||[]).find(x=>x.trip_id===t.id)||null };
+    return { id:t.id, place:t.place, kind:t.kind, start:t.start_date, nights:t.nights, partnerName:nameCase(t.partner_name||''), code:t.invite_code, createdBy:t.created_by, members, parts, logs, type:t.trip_type||'holiday', surprise:!!t.surprise, sur:(raw.surprises||[]).find(x=>x.trip_id===t.id)||null };
   });
   return { uid, profiles, trips, activity:raw.activity, replies:raw.replies, forMe:raw.forMe||[], at:Date.now() };
 }
@@ -98,6 +98,8 @@ const isMine = p => p.owner===user.id;
 /* part details: what's left after the instalment rows */
 const instRest = d => { const c=+String(d.cost).replace(/[^\d.]/g,'')||0, sum=(d.rows||[]).reduce((a,r)=>a+(+String(r.amount).replace(/[^\d.]/g,'')||0),0);
   return sum>=c&&c? 'That adds up to the full cost. Make the payments less than '+money(c)+'.' : 'Then '+money(Math.max(0,c-sum))+(d.rows&&d.rows.length>1?' final payment':'')+' by '+fmt(D(d.due),false)+'.'; };
+/* names in normal case: INES or ines → Ines; leaves McDonald or Mary-Jo as typed */
+const nameCase = n => String(n||'').replace(/[^\s\-']+/g, w => (w===w.toUpperCase()||w===w.toLowerCase()) ? w.charAt(0).toUpperCase()+w.slice(1).toLowerCase() : w);
 /* the line under a part's name: the next payment that's due, then the rest */
 const dueCap = p => { if(p.saved>=p.cost||!earlyRows(p).length) return 'Due '+fmt(D(p.due),false);
   let s=p.saved; const rows=payRows(p); for(const r of rows){ if(s>=r.amount){ s-=r.amount; continue; }
