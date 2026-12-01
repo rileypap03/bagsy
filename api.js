@@ -48,7 +48,7 @@ function realApi(){
       if(parts.length) ok(await sb.from('parts').insert(parts.map((p,i)=>({ ...p, trip_id:t.id, position:i }))));
       return t;
     },
-    async updateTrip(id, f){ ok(await sb.from('trips').update(f).eq('id',id)); },
+    async updateTrip(id, f){ const rows=ok(await sb.from('trips').update(f).eq('id',id).select('id')); if(!rows||!rows.length) throw new Error('That didn’t save. Try again in a moment.'); },
     async deleteTrip(id){ ok(await sb.from('trips').delete().eq('id',id)); },
     async leaveTrip(id, uid){ ok(await sb.from('trip_members').delete().eq('trip_id',id).eq('user_id',uid)); },
     async updatePart(id, f){ ok(await sb.from('parts').update(f).eq('id',id)); },

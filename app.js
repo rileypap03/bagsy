@@ -1,4 +1,4 @@
-window.BAGSY_VERSION='cbfa095d';
+window.BAGSY_VERSION='762a7c23';
 {
 /* ---------- trip-type scenes: soft 3D illustrations, one per kind of trip ---------- */
 const PLACE_KIND = {lisbon:'coast',lisboa:'coast',barcelona:'coast',copenhagen:'city','københavn':'city',rome:'city',roma:'city',paris:'city',london:'city','new york':'city',tokyo:'city',berlin:'city',amsterdam:'city',bruges:'city',porto:'coast',madrid:'city',milan:'city',florence:'city',athens:'coast',nice:'coast',santorini:'coast',ibiza:'tropical',mallorca:'coast',bali:'tropical',cancun:'tropical',maldives:'tropical',dubai:'desert',marrakech:'desert',cairo:'desert',zermatt:'mountains',chamonix:'mountains',innsbruck:'mountains',reykjavik:'snow',cotswolds:'countryside',tuscany:'countryside',provence:'countryside',lapland:'snow',rovaniemi:'snow',tromsø:'snow',tromso:'snow','val thorens':'snow',courchevel:'snow',verbier:'snow','st anton':'snow',niseko:'snow',whistler:'snow','lake como':'lakes',como:'lakes','lake garda':'lakes',garda:'lakes',annecy:'lakes',lucerne:'lakes',luzern:'lakes',geneva:'lakes',bled:'lakes',hallstatt:'lakes','lake district':'lakes',windermere:'lakes',tenerife:'coast',lanzarote:'coast',crete:'coast',algarve:'coast',dubrovnik:'coast',split:'coast',phuket:'tropical',thailand:'tropical',mauritius:'tropical',barbados:'tropical',jamaica:'tropical','sri lanka':'tropical',prague:'city',vienna:'city',budapest:'city',seville:'city',krakow:'city',edinburgh:'city',petra:'desert',jordan:'desert','abu dhabi':'desert',wadi:'desert',scotland:'countryside',devon:'countryside',cornwall:'coast',dordogne:'countryside',yorkshire:'countryside'};
@@ -522,7 +522,7 @@ async function agreeSplit(tid){
     await api.updateTrip(tid,{agreed:ag}); await api.addActivity(tid,'agreed',{});
     busy=false; sheet=null; await reload(); const s=agreeState(trip(tid));
     showToast(s&&s.both?`Agreed. You and ${esc(s.pt.name)} are on the same page.`:`Agreed. ${esc(s?s.pt.name:'Your partner')} will be asked too.`);
-  }catch(e){ busy=false; renderLayer(); fail(e); }
+  }catch(e){ busy=false; sheet=null; renderLayer(); fail(e); }   // close the sheet so the reason isn't hidden behind it
 }
 /* once the split's agreed, keeping an eye on saving is an optional extra */
 function savingOffer(t){

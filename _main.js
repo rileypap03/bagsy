@@ -395,7 +395,7 @@ async function agreeSplit(tid){
     await api.updateTrip(tid,{agreed:ag}); await api.addActivity(tid,'agreed',{});
     busy=false; sheet=null; await reload(); const s=agreeState(trip(tid));
     showToast(s&&s.both?`Agreed. You and ${esc(s.pt.name)} are on the same page.`:`Agreed. ${esc(s?s.pt.name:'Your partner')} will be asked too.`);
-  }catch(e){ busy=false; renderLayer(); fail(e); }
+  }catch(e){ busy=false; sheet=null; renderLayer(); fail(e); }   // close the sheet so the reason isn't hidden behind it
 }
 /* once the split's agreed, keeping an eye on saving is an optional extra */
 function savingOffer(t){
