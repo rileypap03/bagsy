@@ -39,7 +39,7 @@ button{cursor:pointer}
 .ico svg{width:28px;height:28px}.ico.img{background:none;border-radius:0}.ico img{width:50px;height:50px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(60,40,0,.18))}
 .av{width:32px;height:32px;border-radius:50%;object-fit:cover;display:grid;place-items:center;font-weight:700;font-size:0.7647rem;flex:none}
 .av.P{background:var(--yellow)}.av.I{background:#EADBC0;color:var(--brass-darkest)}
-.bar{height:6px;background:var(--track);border-radius:3px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--brass);border-radius:3px}
+.bar{height:6px;background:#E6E8E7;border-radius:3px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--brass);border-radius:3px}
 .split{display:flex;gap:3px;height:6px}.split>span{border-radius:3px;overflow:hidden;background:rgba(255,255,255,.22)}.split>span>i{display:block;height:100%;background:#fff}
 .splitc{display:flex;gap:3px;height:6px}.splitc>span{border-radius:3px}
 .notice{background:var(--yellow-soft);border-radius:12px;padding:12px;display:flex;gap:12px;color:var(--notice-ink);font-size:0.8235rem;line-height:1.1765rem}
