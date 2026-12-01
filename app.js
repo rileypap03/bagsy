@@ -1,4 +1,4 @@
-window.BAGSY_VERSION='aa71615e';
+window.BAGSY_VERSION='8521eaef';
 {
 /* ---------- trip-type scenes: soft 3D illustrations, one per kind of trip ---------- */
 const PLACE_KIND = {lisbon:'coast',lisboa:'coast',barcelona:'coast',copenhagen:'city','københavn':'city',rome:'city',roma:'city',paris:'city',london:'city','new york':'city',tokyo:'city',berlin:'city',amsterdam:'city',bruges:'city',porto:'coast',madrid:'city',milan:'city',florence:'city',athens:'coast',nice:'coast',santorini:'coast',ibiza:'tropical',mallorca:'coast',bali:'tropical',cancun:'tropical',maldives:'tropical',dubai:'desert',marrakech:'desert',cairo:'desert',zermatt:'mountains',chamonix:'mountains',innsbruck:'mountains',reykjavik:'snow',cotswolds:'countryside',tuscany:'countryside',provence:'countryside',lapland:'snow',rovaniemi:'snow',tromsø:'snow',tromso:'snow','val thorens':'snow',courchevel:'snow',verbier:'snow','st anton':'snow',niseko:'snow',whistler:'snow','lake como':'lakes',como:'lakes','lake garda':'lakes',garda:'lakes',annecy:'lakes',lucerne:'lakes',luzern:'lakes',geneva:'lakes',bled:'lakes',hallstatt:'lakes','lake district':'lakes',windermere:'lakes',tenerife:'coast',lanzarote:'coast',crete:'coast',algarve:'coast',dubrovnik:'coast',split:'coast',phuket:'tropical',thailand:'tropical',mauritius:'tropical',barbados:'tropical',jamaica:'tropical','sri lanka':'tropical',prague:'city',vienna:'city',budapest:'city',seville:'city',krakow:'city',edinburgh:'city',petra:'desert',jordan:'desert','abu dhabi':'desert',wadi:'desert',scotland:'countryside',devon:'countryside',cornwall:'coast',dordogne:'countryside',yorkshire:'countryside'};
@@ -60,6 +60,69 @@ function dayParts(c, style){
   return Object.fromEntries(Object.entries(p).map(([k,v])=>[k,v*m]));
 }
 function dayCost(c, style){ return Math.round(Object.values(dayParts(c,style)).reduce((a,b)=>a+b,0)); }
+/* ---------- one payment per person, shared across their parts ----------
+   Each person sets one regular payment for a trip. It's stored on every part they're saving for
+   with a schedule (pot or account), and Bagsy shares each payment out: the deadline that's soonest
+   gets filled first. A deposit is just an earlier deadline. Paid-in-full and as-and-when parts sit outside it. */
+const SCHED = p => p.method==='pot'||p.method==='account';
+function planParts(t,key){ return t.parts.filter(p=>ownerKey(t,p)===key&&SCHED(p)).sort((a,b)=>String(a.created).localeCompare(String(b.created))||String(a.id).localeCompare(String(b.id))); }
+function planOf(t,key){
+  const ps=planParts(t,key); if(!ps.length) return null;
+  const one=ps.every(p=>p.amt===ps[0].amt&&p.freq===ps[0].freq&&p.scheduleFrom===ps[0].scheduleFrom);
+  return { oneoffs:(ps[0].oneoffs||[]), parts:ps, rep:ps[0], amt: one?ps[0].amt:ps.reduce((a,p)=>a+(p.amt||0),0), freq:ps[0].freq, into:ps[0].into,
+           checks:ps.some(p=>p.checks), scheduleFrom:ps[0].scheduleFrom, method:ps[0].method };
+}
+/* bookings come first: flights, stay, package holidays and anything with a deposit; spending money, food and days out after */
+const BOOKING=/flight|travel|train|ferry|stay|hotel|villa|apartment|accommodation|package|cruise|holiday|deposit/i;
+const tierOf = p => (p.deposit>0||BOOKING.test(p.name)) ? 0 : 1;
+/* what still needs covering: bookings first, then extras, each in date order */
+/* a part's payments in order: any earlier ones (a deposit, or staggered instalments), then the rest by its own date */
+function earlyRows(p){ if(p.instalments&&p.instalments.length) return p.instalments.filter(r=>r.amount>0&&r.due); if(p.deposit>0&&p.depositDue) return [{amount:p.deposit,due:p.depositDue}]; return []; }
+const ORDN=['1st','2nd','3rd','4th','5th','6th','7th','8th'];
+function payRows(p){ const e=earlyRows(p), early=e.reduce((a,r)=>a+r.amount,0);
+  const rows=e.map((r,i)=>({amount:r.amount,due:r.due,label:e.length===1?'deposit':ORDN[i]+' payment'}));
+  rows.push({amount:Math.max(0,p.cost-early),due:p.due,label:e.length>1?'final payment':'',final:true}); return rows; }
+function buckets(ps){
+  const b=[];
+  for(const p of ps){ let s=p.saved, carry=0;
+    for(const r of payRows(p)){ const take=Math.min(s,r.amount); s-=take; const need=r.amount-take+carry; carry=0;
+      if(need<=0) continue;
+      if(!r.final&&D(r.due)<TODAY){ carry=need; continue; }   // a date that's passed: roll what's owed into the next payment
+      b.push({p,due:r.due,need,dep:!r.final,label:r.label}); } }
+  return b.sort((a,c)=>tierOf(a.p)-tierOf(c.p)||D(a.due)-D(c.due));
+}
+/* pour each future payment into the soonest deadline that still needs money */
+function allocate(ps,amt,freq,anchor,extras){
+  const b=buckets(ps).map(x=>({...x,got:0,hit:null})); if(!b.length) return b;
+  const last=b.reduce((m,x)=>D(x.due)>m?D(x.due):m,D(b[0].due));
+  const pays=(amt>0?payDates(freq,iso(last),anchor).map(d=>({d,a:amt})):[]).concat((extras||[]).filter(o=>o.amount>0&&D(o.date)>TODAY&&D(o.date)<last).map(o=>({d:D(o.date),a:+o.amount,one:true}))).sort((x,y)=>x.d-y.d);
+  for(const {d,a,one} of pays){ let left=a;
+    for(const x of b){ if(left<=0) break; if(x.got>=x.need||D(x.due)<=d) continue;
+      const put=Math.min(left,x.need-x.got); x.got+=put; left-=put; if(x.got>=x.need){ x.hit=d; if(one) x.one=true; } } }
+  return b;
+}
+/* the smallest regular payment that meets every deadline */
+function suggestPlan(ps,freq,anchor,extras){
+  const b=buckets(ps); if(!b.length) return 1; const total=b.reduce((a,x)=>a+x.need,0);
+  // a deadline with no pay day or one-off before it can't be met by the regular payment, so leave it out (the sheet offers a one-off for it)
+  const first=firstPay(freq,addDays(TODAY,-1),anchor), reach=x=>D(x.due)>first||(extras||[]).some(o=>o.amount>0&&D(o.date)>TODAY&&D(o.date)<D(x.due));
+  const meets=a=>allocate(ps,a,freq,anchor,extras).every(x=>!reach(x)||x.got>=x.need-0.5);
+  if(!meets(Math.ceil(total))) { let cum=0,a=1; for(const x of [...b].sort((m,n)=>D(m.due)-D(n.due))){ cum+=x.need; a=Math.max(a,Math.ceil(cum/Math.max(1,payDates(freq,x.due,anchor).length))); } return a; }
+  let lo=1, hi=Math.ceil(total); while(lo<hi){ const mid=(lo+hi)>>1; if(meets(mid)) hi=mid; else lo=mid+1; } return lo;
+}
+/* a part's share of its owner's plan */
+function partPlan(p){
+  const t=(A&&A.trips||[]).find(x=>x.parts.includes(p)); if(!t) return null;
+  const pl=planOf(t,ownerKey(t,p)); if(!pl||!pl.parts.includes(p)) return null;
+  const al=allocate(pl.parts,pl.amt,pl.freq,pl.scheduleFrom,pl.oneoffs); return { t, pl, al, mine:al.filter(x=>x.p===p) };
+}
+/* split one payment across the plan's parts, soonest deadline first: [{p, amount}] */
+function splitPayment(ps,amt){
+  const out=new Map(); let left=amt;
+  for(const x of buckets(ps)){ if(left<=0) break; const put=Math.min(left,x.need); out.set(x.p,(out.get(x.p)||0)+put); left-=put; }
+  if(left>0&&ps.length){ const last=ps[ps.length-1]; out.set(last,(out.get(last)||0)+left); }
+  return [...out].map(([p,a])=>({p,amount:Math.round(a*100)/100})).filter(x=>x.amount>0);
+}
 /* ---------- basics ---------- */
 const api = window.bagsyApi;
 const DAY = 864e5;
@@ -88,10 +151,22 @@ const weeksTo = s => Math.max(0,Math.floor((D(s)-TODAY)/(7*DAY)));
 const addDays = (d,n) => new Date(d.getTime()+n*DAY);
 const nextFridayAfter = d => { const x=addDays(d,1); while(x.getUTCDay()!==5) x.setUTCDate(x.getUTCDate()+1); return x; };
 const nextFriday = () => nextFridayAfter(TODAY);
-function firstPay(freq, from){ if(freq==='month'){ const x=new Date(Date.UTC(from.getUTCFullYear(),from.getUTCMonth(),27)); if(x<=from) x.setUTCMonth(x.getUTCMonth()+1); return x; } return nextFridayAfter(from); }
-function stepPay(freq, d){ const x=new Date(d); if(freq==='month') x.setUTCMonth(x.getUTCMonth()+1); else x.setUTCDate(x.getUTCDate()+(freq==='week'?7:14)); return x; }
+/* pay day: a day of the month (1-31, shortened in short months) or a day of the week (0 Sun - 6 Sat) */
+const daysIn=(y,m)=>new Date(Date.UTC(y,m+1,0)).getUTCDate();
+const onDay=(y,m,day)=>new Date(Date.UTC(y,m,Math.min(day,daysIn(y,m))));
+function payDayOf(freq, anchor){ const a=anchor?D(anchor):null; return freq==='month'?(a?a.getUTCDate():27):(a?a.getUTCDay():5); }
+function firstPay(freq, from, anchor){ const day=payDayOf(freq,anchor);
+  if(freq==='month'){ let x=onDay(from.getUTCFullYear(),from.getUTCMonth(),day); if(x<=from) x=onDay(from.getUTCFullYear(),from.getUTCMonth()+1,day); return x; }
+  const x=new Date(from); x.setUTCDate(x.getUTCDate()+(((day-x.getUTCDay())+7)%7||7)); return x; }
+function stepPay(freq, d, anchor){ if(freq==='month'){ return onDay(d.getUTCFullYear(),d.getUTCMonth()+1,payDayOf('month',anchor)); } const x=new Date(d); x.setUTCDate(x.getUTCDate()+(freq==='week'?7:14)); return x; }
 /* future payment dates, from the next one after today up to (not including) the due date */
-function payDates(freq, due){ const out=[], end=D(due); let d=firstPay(freq,TODAY); while(d<end&&out.length<400){ out.push(d); d=stepPay(freq,d); } return out; }
+function payDates(freq, due, anchor){ const out=[], end=D(due); let d=firstPay(freq,TODAY,anchor);
+  /* fortnightly keeps step with the first payment, not just the weekday */
+  if(freq==='fortnight'&&anchor){ const a=D(anchor); if(a>TODAY) d=a; else { d=new Date(a); while(d<=TODAY) d=addDays(d,14); } }
+  while(d<end&&out.length<400){ out.push(d); d=stepPay(freq,d,anchor); } return out; }
+const ORD=n=>n+(n%100>=11&&n%100<=13?'th':['th','st','nd','rd'][n%10]||'th');
+const WDAY=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function payWhen(freq, anchor){ const d=payDayOf(freq,anchor); return freq==='month'?`on the ${ORD(d)}`:freq==='week'?`every ${WDAY[d]}`:`every other ${WDAY[d]}`; }
 const PER={week:'a week',fortnight:'a fortnight',month:'a month'};
 const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
 
@@ -125,7 +200,7 @@ function shape(raw, uid){
     const logs = raw.logs.filter(l=>l.trip_id===t.id);
     const parts = raw.parts.filter(p=>p.trip_id===t.id).map(p=>({
       id:p.id, name:p.name, cost:+p.cost, owner:p.owner, forPartner:p.for_partner, due:p.due, method:p.method, freq:p.freq, amt:+p.amount,
-      into:p.into_label||'', checks:p.checks, scheduleFrom:p.schedule_from, created:p.created_at, deposit:+p.deposit||0, depositDue:p.deposit_due||null,
+      into:p.into_label||'', checks:p.checks, scheduleFrom:p.schedule_from, created:p.created_at, deposit:+p.deposit||0, depositDue:p.deposit_due||null, instalments:Array.isArray(p.instalments)&&p.instalments.length?p.instalments.map(r=>({amount:+r.amount,due:r.due})):null, oneoffs:Array.isArray(p.oneoffs)?p.oneoffs.map(o=>({amount:+o.amount,date:o.date})):[],
       saved: logs.filter(l=>l.part_id===p.id).reduce((s,l)=>s+(+l.amount),0) }));
     return { id:t.id, place:t.place, kind:t.kind, start:t.start_date, nights:t.nights, partnerName:t.partner_name||'', code:t.invite_code, createdBy:t.created_by, members, parts, logs, type:t.trip_type||'holiday', surprise:!!t.surprise, sur:(raw.surprises||[]).find(x=>x.trip_id===t.id)||null };
   });
@@ -145,6 +220,15 @@ function partnerOf(t){ const id=t.members.find(m=>m!==user.id); if(id) return { 
 const ownerKey = (t,p) => p.owner || (p.forPartner ? 'partner:'+t.id : null);
 const nameOf = (t,key) => key===user.id ? (me().name||'You') : key&&key.startsWith('partner:') ? (t.partnerName||'Your partner') : ((A.profiles[key]||{}).name||'Someone');
 const isMine = p => p.owner===user.id;
+/* part details: what's left after the instalment rows */
+const instRest = d => { const c=+String(d.cost).replace(/[^\d.]/g,'')||0, sum=(d.rows||[]).reduce((a,r)=>a+(+String(r.amount).replace(/[^\d.]/g,'')||0),0);
+  return sum>=c&&c? 'That adds up to the full cost. Make the payments less than '+money(c)+'.' : 'Then '+money(Math.max(0,c-sum))+(d.rows&&d.rows.length>1?' final payment':'')+' by '+fmt(D(d.due),false)+'.'; };
+/* the line under a part's name: the next payment that's due, then the rest */
+const dueCap = p => { if(p.saved>=p.cost||!earlyRows(p).length) return 'Due '+fmt(D(p.due),false);
+  let s=p.saved; const rows=payRows(p); for(const r of rows){ if(s>=r.amount){ s-=r.amount; continue; }
+    if(r.final) return (rows.length>2?'Final payment':'Rest')+' by '+fmt(D(r.due),false);
+    const nm=r.label==='deposit'?'Deposit':r.label[0].toUpperCase()+r.label.slice(1); return nm+' '+money(r.amount-s)+' by '+fmt(D(r.due),false)+' · '+(rows.length>2?'final':'rest')+' by '+fmt(D(p.due),false); }
+  return 'Due '+fmt(D(p.due),false); };
 /* a deposit still to cover: how much, and by when */
 const depLeft = p => p.deposit>0&&p.depositDue&&p.saved<p.deposit ? p.deposit-p.saved : 0;
 /* the weekly/monthly amount that covers the deposit by its date and the rest by the due date */
@@ -170,30 +254,34 @@ function status(p){
   if(dl&&p.method!=='paid'){
     if(D(p.depositDue)<TODAY) return {txt:'Deposit due',k:'behind',dep:'late',short:dl};
     const pace=Math.ceil(dl/Math.max(1,weeksTo(p.depositDue)));
-    if(p.method==='pot'||p.method==='account'){ const pl=p.amt*payDates(p.freq,p.depositDue).length; if(pl<dl) return {txt:'Behind',k:'behind',dep:'short',pace}; }
+    if(SCHED(p)){ const pp=partPlan(p), db=pp&&pp.mine.find(x=>x.dep); if(db&&db.got<db.need) return {txt:'Behind',k:'behind',dep:'short',pace}; }
     if(p.method==='adhoc'&&weeksTo(p.depositDue)<2) return {txt:'Deposit soon',k:'behind',dep:'short',pace};
   }
   const rem=p.cost-p.saved, wl=Math.max(1,weeksTo(p.due));
   if(p.method==='adhoc'){ const startD=D(p.created||TODAY), span=Math.max(1,(D(p.due)-startD)/(7*DAY)), el=(TODAY-startD)/(7*DAY); const ideal=p.cost*Math.min(1,el/span); const behind = el>=2 && p.saved < ideal - p.cost*0.05; return behind?{txt:'Behind',k:'behind',pace:Math.ceil(rem/wl)}:{txt:'As and when',k:'muted',pace:Math.ceil(rem/wl)}; }
   if(p.method==='paid') return {txt:'Paid',k:'ok'};
   if(p.method==='none') return {txt:'Not set up',k:'muted'};
-  const planned=p.amt*payDates(p.freq,p.due).length;
-  return planned>=rem?{txt:'On track',k:'ok'}:{txt:'Behind',k:'behind',short:rem-planned};
+  const pp=partPlan(p), got=pp?pp.mine.reduce((a,x)=>a+x.got,0):0;
+  return got>=rem-0.5?{txt:'On track',k:'ok'}:{txt:'Behind',k:'behind',short:Math.round(rem-got)};
 }
-function how(p){ return p.method==='none'?'<span class="setup">Set up how you’ll save</span>':p.method==='paid'?'Paid in full':p.method==='adhoc'?'As and when':`Auto ${money(p.amt)} ${p.freq==='week'?'Fri':p.freq==='fortnight'?'every 2 wks':'monthly'}`; }
+function how(p){ return p.method==='none'?'<span class="setup">Set up how you’ll save</span>':p.method==='paid'?'Paid in full':p.method==='adhoc'?'As and when':(()=>{ const pp=partPlan(p); if(pp&&pp.pl.parts.length>1) return `Part of ${isMine(p)?'your':esc(nameOf(pp.t,ownerKey(pp.t,p)))+'’s'} ${money(pp.pl.amt)} ${pp.pl.freq==='month'?'monthly':pp.pl.freq==='week'?'weekly':'fortnightly'}`; return `Auto ${money(p.amt)} ${payWhen(p.freq,p.scheduleFrom).replace(/^on the /,'on the ')}`; })(); }
 /* "Did £x go in?" checks: the latest scheduled payment day that's passed and hasn't been confirmed */
 function dueChecks(){
   if(!A) return [];
   const out=[];
-  for(const t of A.trips) for(const p of t.parts){
-    if(!isMine(p)||!p.checks||(p.method!=='pot'&&p.method!=='account')||p.saved>=p.cost||!(p.amt>0)) continue;
-    let d=firstPay(p.freq, D(p.scheduleFrom)), last=null; while(d<=TODAY){ last=d; d=stepPay(p.freq,d); }
+  for(const t of A.trips){ const pl=planOf(t,user.id); if(!pl||!pl.checks||!(pl.amt>0)) continue;
+    const left=pl.parts.reduce((a,p)=>a+Math.max(0,p.cost-p.saved),0); if(!left) continue;
+    const a=D(pl.scheduleFrom); let d=a, last=null; while(d<=TODAY){ last=d; d=pl.freq==='fortnight'?addDays(d,14):stepPay(pl.freq,d,pl.scheduleFrom); }
     if(!last||(TODAY-last)/DAY>21) continue;
-    const due=iso(last), r=A.replies.find(x=>x.part_id===p.id&&x.due_date===due);
+    const p=pl.rep, due=iso(last), r=A.replies.find(x=>x.part_id===p.id&&x.due_date===due);
     if(r&&r.reply==='yes') continue;
     if(r&&r.reply==='notyet'){ const c=D(localDay(r.created_at)); const mon=addDays(c,((8-c.getUTCDay())%7)||7); if(TODAY<mon) continue; }
-    out.push({ trip:t.id, part:p.id, due, amt:Math.min(p.amt,p.cost-p.saved) });
+    out.push({ trip:t.id, part:p.id, due, amt:Math.min(pl.amt,left), plan:pl.parts.length>1, names:pl.parts.filter(x=>x.saved<x.cost).map(x=>x.name) });
   }
+  for(const t of A.trips){ const pl=planOf(t,user.id); if(!pl) continue; const left=pl.parts.reduce((a,p)=>a+Math.max(0,p.cost-p.saved),0); if(!left) continue;
+    for(const o of pl.oneoffs){ const od=D(o.date); if(od>TODAY||(TODAY-od)/DAY>21) continue; const r=A.replies.find(x=>x.part_id===pl.rep.id&&x.due_date===o.date);
+      if(r&&r.reply==='yes') continue; if(r&&r.reply==='notyet'){ const c=D(localDay(r.created_at)); const mon=addDays(c,((8-c.getUTCDay())%7)||7); if(TODAY<mon) continue; }
+      out.push({ trip:t.id, part:pl.rep.id, due:o.date, amt:Math.min(o.amount,left), plan:true, oneoff:true, names:pl.parts.filter(x=>x.saved<x.cost).map(x=>x.name) }); } }
   return out;
 }
 
@@ -377,7 +465,7 @@ function trips(){
     <div style="display:flex;gap:3px;height:6px">${t.parts.map(p=>`<span class="bar" style="flex:${p.cost||1}"><i style="width:${p.cost?Math.min(100,p.saved/p.cost*100):0}%;background:${colOf(ownerKey(t,p),t)}"></i></span>`).join('')}</div>
     ${t.surprise?`<span class="notice" style="padding:10px 12px;align-items:center">🎁 <span class="b" style="color:var(--ink)">Surprise${t.sur&&t.sur.to_user?' for '+esc(nameOf(t,t.sur.to_user)):''}</span> ${t.sur&&t.sur.revealed_at?'Revealed':t.sur&&t.sur.save_date_at?'Save the date sent':'Still a secret'}</span>`:''}
     ${pt&&!pt.joined?`<span class="notice" style="padding:10px 12px;align-items:center"><span class="b" style="color:var(--ink)">Invite ${esc(pt.name)}</span> They haven’t joined yet</span>`:''}
-    ${checks.filter(c=>c.trip===t.id).map(c=>`<span class="notice" style="padding:10px 12px;align-items:center"><span class="b" style="color:var(--ink)">Did ${money(c.amt)} go in?</span> ${esc((t.parts.find(p=>p.id===c.part)||{}).name)}</span>`).join('')}</div></button>`; } }
+    ${checks.filter(c=>c.trip===t.id).map(c=>`<span class="notice" style="padding:10px 12px;align-items:center"><span class="b" style="color:var(--ink)">Did ${money(c.amt)} go in?</span> ${c.plan?'Your '+esc(t.place)+' saving':esc((t.parts.find(p=>p.id===c.part)||{}).name)}</span>`).join('')}</div></button>`; } }
   h+=`${live.length?`<button class="dash" data-act="plan">${I(IC.plus,16,2.4)} Plan another trip</button><button class="link" data-act="find" style="align-self:center;padding:4px 0 0">Not sure where? Find ideas</button>`:''}<button class="link" data-act="enterCode" style="align-self:center">Got an invite code?</button>`;
   h+=`<h2>Been and gone</h2>`+(past.length?past.map(t=>`<button class="card row" data-open="${t.id}" style="border:0;text-align:left;width:100%"><span class="ico" style="border-radius:22px">${I(IC.trips,22,2)}</span><span class="col"><span class="b">${esc(t.place)}</span><span class="cap muted">${tripDates(t)}</span></span><span class="b">${money(savedOf(t))}</span></button>`).join(''):`<p class="sm muted" style="margin:0 8px">Finished trips land here, with what each part really cost.</p>`);
   return h+`</div>`;
@@ -385,7 +473,8 @@ function trips(){
 function tripView(t){
   const tot=total(t), sv=savedOf(t), pct=tot?Math.round(sv/tot*100):0, pt=partnerOf(t);
   const mine=t.parts.filter(p=>isMine(p)&&(p.method==='pot'||p.method==='account')&&p.saved<p.cost);
-  const nxt = mine.length?`Next saving <b style="color:var(--ink)">${money(mine.reduce((s,p)=>s+Math.min(p.amt,p.cost-p.saved),0))} on ${fmt(nextFriday())}</b>`:`No saving due from you this week`;
+  const mpl=planOf(t,user.id), mleft=mpl?mpl.parts.reduce((a,p)=>a+Math.max(0,p.cost-p.saved),0):0;
+  const nxt = mpl&&mleft?`Next saving <b style="color:var(--ink)">${money(Math.min(mpl.amt,mleft))} on ${fmt(payDates(mpl.freq,addDays(D(t.start),400),mpl.scheduleFrom)[0]||firstPay(mpl.freq,TODAY,mpl.scheduleFrom))}</b>`:`No regular saving set up yet`;
   const people=[user.id].concat(pt?[pt.id]:[]);
   let h=`<div class="mast" data-sky="${SCENE_SKY[sceneKind(t)]}" style="${sceneBg(t)}">${scene(t)}<div class="in"><div class="row" style="width:100%;justify-content:space-between;height:52px"><button class="round veil" data-act="home" aria-label="Back">${I(IC.back)}</button><span class="pill" style="font-size:0.8824rem">${flag(t)}${esc(t.place)}</span><button class="round veil" data-act="tripSettings" aria-label="Trip settings">${I(IC.gear,18,2)}</button></div>
   <div class="row" style="gap:8px;margin-top:18px;color:var(--on-mast-muted)"><span style="display:flex;gap:2px">${people.map(p=>av(p,36,t)).join('')}</span>${tripDates(t)}${pt?' · you and '+esc(pt.name):''}</div>
@@ -401,12 +490,12 @@ function tripView(t){
     h+=`<div class="card" style="padding:16px 16px 0"><div class="ownhd">${who?av(who,48,t):`<span class="av I" style="width:44px;height:44px">?</span>`}<span class="col" style="flex:1;min-width:0"><span class="ownnm">${who===null?'Nobody yet':mineCard?'You':esc(nameOf(t,who))}</span>${s2?`<span class="cap muted">${money(s1)} of ${money(s2)} saved</span>`:''}</span>${s2?`<span class="ownpct">${Math.round(s1/s2*100)}%</span>`:''}</div>`;
     if(!ps.length) h+=`<p class="sm muted" style="margin:0 0 12px">Nothing bagsied yet.</p>`;
     for(const p of ps){ const st=status(p);
-      h+=`<button class="prow" data-part="${p.id}" style="display:flex;gap:12px;padding:12px 0;width:100%;border:0;background:none;text-align:left">${partIcon(p.name)}<span class="col" style="gap:8px"><span class="row" style="align-items:flex-start;gap:8px"><span class="col"><span class="pnm">${esc(p.name)}</span><span class="cap muted">${p.deposit>0&&p.saved<p.cost?(depLeft(p)?`Deposit ${money(p.deposit)} by ${fmt(D(p.depositDue),false)} · rest by ${fmt(D(p.due),false)}`:`Deposit covered · rest by ${fmt(D(p.due),false)}`):`Due ${fmt(D(p.due),false)}`} · ${p.method==='none'&&!mineCard?'Not set up yet':how(p)}</span></span><span class="col" style="flex:none;align-items:flex-end"><span class="pam">${money(p.saved)}</span>${st.txt==='Packed'?PILL('ok','Packed',1):`<span class="cap muted" style="font-weight:500">of ${money(p.cost)}</span>`}</span></span><span class="bar" style="height:4px;position:relative"><i style="width:${p.cost?Math.min(100,p.saved/p.cost*100):0}%;background:${colOf(ownerKey(t,p),t)}"></i>${p.deposit>0&&p.deposit<p.cost?`<b class="depmark" style="left:${p.deposit/p.cost*100}%"></b>`:''}</span></span></button>`;
+      h+=`<button class="prow" data-part="${p.id}" style="display:flex;gap:12px;padding:12px 0;width:100%;border:0;background:none;text-align:left">${partIcon(p.name)}<span class="col" style="gap:8px"><span class="row" style="align-items:flex-start;gap:8px"><span class="col"><span class="pnm">${esc(p.name)}</span><span class="cap muted">${dueCap(p)} · ${p.method==='none'&&!mineCard?'Not set up yet':how(p)}</span></span><span class="col" style="flex:none;align-items:flex-end"><span class="pam">${money(p.saved)}</span>${st.txt==='Packed'?PILL('ok','Packed',1):`<span class="cap muted" style="font-weight:500">of ${money(p.cost)}</span>`}</span></span><span class="bar" style="height:4px;position:relative"><i style="width:${p.cost?Math.min(100,p.saved/p.cost*100):0}%;background:${colOf(ownerKey(t,p),t)}"></i>${p.deposit>0&&p.deposit<p.cost?`<b class="depmark" style="left:${p.deposit/p.cost*100}%"></b>`:''}</span></span></button>`;
       if(st.k==='behind'){ const pace=st.pace||Math.ceil(st.short/Math.max(1,weeksTo(p.due)));
-        const msg = st.dep==='late' ? `The ${money(p.deposit)} deposit for ${esc(p.name)} was due ${fmt(D(p.depositDue),false)}. Already paid it? Log it so it counts.`
-          : st.dep ? `The ${esc(p.name)} deposit is behind. ${money(pace)} a week from now covers the ${money(p.deposit)} deposit by ${fmt(D(p.depositDue),false)}.`
+        const dw=earlyRows(p).length>1?'1st payment':'deposit'; const msg = st.dep==='late' ? `The ${money(p.deposit)} ${dw} for ${esc(p.name)} was due ${fmt(D(p.depositDue),false)}. Already paid it? Log it so it counts.`
+          : st.dep ? `The ${esc(p.name)} ${dw} is behind. ${money(pace)} a week from now covers the ${money(p.deposit)} ${dw} by ${fmt(D(p.depositDue),false)}.`
           : `${esc(p.name)} is behind. ${money(pace)} a week from now gets it there by ${fmt(D(p.due),false)}.`;
-        h+=`<div class="notice" style="margin:4px 0 8px">${I(IC.warn,18,2)}<div class="col" style="gap:6px"><span>${msg}</span><span class="row" style="gap:16px">${mineCard?(st.dep==='late'?`<button class="link" style="padding:0;color:var(--ink)" data-log="${t.id}" data-for="${p.id}" data-amt0="${st.short}">Log the deposit</button>`:`<button class="link" style="padding:0;color:var(--ink)" data-part="${p.id}">Change how I save</button>`):`<button class="link" style="padding:0;color:var(--ink)" data-log="${t.id}" data-for="${p.id}">Help ${esc(nameOf(t,who))} out</button>`}</span></div></div>`; } }
+        h+=`<div class="notice" style="margin:4px 0 8px">${I(IC.warn,18,2)}<div class="col" style="gap:6px"><span>${msg}</span><span class="row" style="gap:16px">${mineCard?(st.dep==='late'?`<button class="link" style="padding:0;color:var(--ink)" data-log="${t.id}" data-for="${p.id}" data-amt0="${st.short}">Log the ${dw}</button>`:`<button class="link" style="padding:0;color:var(--ink)" data-part="${p.id}">Change how I save</button>`):`<button class="link" style="padding:0;color:var(--ink)" data-log="${t.id}" data-for="${p.id}">Help ${esc(nameOf(t,who))} out</button>`}</span></div></div>`; } }
     if(who!==null) h+=`<div class="divider"></div><button data-log="${t.id}" data-who="${who}" style="display:flex;align-items:center;justify-content:center;gap:8px;height:52px;width:100%;border:0;background:none;font-weight:600"><span style="width:24px;height:24px;border-radius:12px;background:${mineCard?'var(--yellow)':'var(--line-subtle)'};display:grid;place-items:center">${I(IC.plus,14,2.6)}</span>Log a saving${mineCard?'':' for '+esc(nameOf(t,who))}</button>`;
     h+=`</div>`;
   }
@@ -417,7 +506,7 @@ const AKIND = (e,t) => {
   switch(e.kind){
     case 'planned': return { text:`${who} planned ${esc(t.place)}: ${money(d.total)} in ${d.parts} parts`, meta:tripDates(t) };
     case 'joined': return { text:`${who} joined ${esc(t.place)}`, meta:'From the invite' };
-    case 'log': return { text:`${who} put ${money(d.amount)} into ${d.owner&&d.owner!==e.user_id?whose(d.owner):''}${esc(d.part)}`, meta:`${d.check?'Confirmed · ':''}now ${money(d.saved)} of ${money(d.cost)}`, amt:'+'+money(d.amount), tag:d.saved>=d.cost?'Packed':'', k:'ok', lead:'' };
+    case 'log': return { text:`${who} put ${money(d.amount)} into ${d.owner&&d.owner!==e.user_id?whose(d.owner):''}${esc(d.part)}`, meta:d.split&&d.saved==null?(d.split.length>1?(d.check?'Confirmed · ':'')+d.split.map(x=>money(x.amount)+' '+esc(x.part)).join(', '):(d.check?'Confirmed':'Logged')):`${d.check?'Confirmed · ':''}now ${money(d.saved)} of ${money(d.cost)}`, amt:'+'+money(d.amount), tag:d.saved!=null&&d.saved>=d.cost?'Packed':'', k:'ok', lead:'' };
     case 'plan': return { text:`${who} changed ${esc(d.part)} to ${esc(d.desc)}`, meta:esc(t.place) };
     case 'packed': return { text:`${esc(d.part)} ${/s$/i.test(d.part)?'are':'is'} packed`, meta:`${who} paid ${money(d.amount)} in full`, amt:money(d.amount), tag:'Packed', k:'ok', lead:'part:'+d.part };
     case 'part': return { text:`${who} added ${esc(d.part)} to ${esc(t.place)}`, meta:money(d.cost) };
@@ -428,7 +517,7 @@ function activity(){
   const checks=dueChecks();
   let h=`<div class="pad">${banner()}<div class="top"><h1>Activity</h1></div>`;
   if(checks.length){ h+=`<h2 style="margin-top:4px">Needs you</h2>`; for(const c of checks){ const t=trip(c.trip), p=t.parts.find(x=>x.id===c.part);
-    h+=`<div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">${partIcon(p.name)}<div class="col"><span class="b" style="font-size:0.9412rem">Did ${money(c.amt)} go in?</span><span class="cap muted">${esc(p.name)} · ${esc(t.place)} · ${fmt(D(c.due))} saving${p.into?' into '+esc(p.into):''}</span></div></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="btn s" data-yes="${c.part}" data-due="${c.due}">Yes, it went in</button><button class="btn s sec" data-notyet="${c.part}" data-due="${c.due}">Not yet</button></div></div>`; } }
+    h+=`<div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="row">${c.plan?av(user.id,40,t):partIcon(p.name)}<div class="col"><span class="b" style="font-size:0.9412rem">Did ${c.oneoff?'your '+money(c.amt)+' one-off':money(c.amt)} go in?</span><span class="cap muted">${c.plan?'Your '+esc(t.place)+' saving for '+c.names.map(esc).join(', ').replace(/, ([^,]*)$/,' and $1'):esc(p.name)+' · '+esc(t.place)} · ${fmt(D(c.due))}${p.into?' into '+esc(p.into):''}</span></div></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button class="btn s" data-yes="${c.part}" data-due="${c.due}">Yes, it went in</button><button class="btn s sec" data-notyet="${c.part}" data-due="${c.due}">Not yet</button></div></div>`; } }
   const live=A.trips.filter(t=>D(t.start)>=TODAY), todo=[];
   for(const t of live){ const pt=partnerOf(t);
     for(const p of t.parts){ const st=status(p); if(st.k!=='behind') continue; const k=ownerKey(t,p), mine=k===user.id, who=mine?'':nameOf(t,k)+'’s ';
@@ -706,7 +795,7 @@ const friendly = e => { const m=String(e&&(e.message||e.error_description)||e); 
 function renderLayer(){
   const old=layer.querySelector('.sheet'), st=old?old.scrollTop:0, oldType=old?old.dataset.type:null;
   let h='';
-  if(sheet&&user&&A){ const f={saving:savingSheet,log:logSheet,avatar:avatarSheet,join:joinSheet,code:codeSheet,settings:settingsSheet,addPart:addPartSheet,feedback:feedbackSheet}[sheet.type]; if(f) h=f(); }
+  if(sheet&&user&&A){ const f={saving:savingSheet,lump:lumpSheet,log:logSheet,avatar:avatarSheet,join:joinSheet,code:codeSheet,settings:settingsSheet,addPart:addPartSheet,feedback:feedbackSheet}[sheet.type]; if(f) h=f(); }
   if(toast) h+=`<div class="toast" role="status"><span style="flex:1">${toast.msg}</span>${toast.undo?'<button data-act="undo">Undo</button>':''}</div>`;
   layer.innerHTML=h;
   const ns=layer.querySelector('.sheet'); if(ns&&old&&oldType===ns.dataset.type){ ns.style.animation='none'; ns.parentElement.style.animation='none'; ns.scrollTop=st; }
@@ -729,11 +818,25 @@ function clearTheme(){ topCol=''; setTimeout(topTint,0); document.documentElemen
 function endSplash(){ if(splashSeen) return; splashSeen=true; document.documentElement.classList.add('ready'); clearTheme(); topCol=''; topTint(); const el=document.getElementById('splash'); if(el){ el.style.transition='opacity .25s'; el.style.opacity='0'; setTimeout(()=>el.remove(),260); } }
 const sheetHead = (id,title,sub) => `<div class="shead"><span class="grab" aria-hidden="true"></span><div class="row"><div class="col"><span id="${id}" style="font-size:1.1765rem;font-weight:700;letter-spacing:-.02em">${title}</span>${sub?`<span class="cap muted">${sub}</span>`:''}</div><button class="round" style="box-shadow:none;background:var(--surface-page)" data-act="closeSheet" aria-label="Close">${I(IC.close,18,2.4)}</button></div></div>`;
 const wrap = (type,id,inner) => `<div class="scrim" data-act="closeSheet"><div class="sheet" data-type="${type}" role="dialog" aria-modal="true" aria-labelledby="${id}" data-stop>${inner}</div></div>`;
+/* a stand-in date that carries just the pay day (a day of the month, or a weekday) */
+function anchorFor(freq,day){ return freq==='month'?`2026-01-${String(day).padStart(2,'0')}`:iso(addDays(D('2026-01-04'),day)); }
+/* the parts one payment will cover if this sheet is saved */
+function sheetPlanParts(t,p,d){ const key=ownerKey(t,p);
+  return t.parts.filter(x=>ownerKey(t,x)===key&&(x===p?SCHED({method:d.method}):(SCHED(x)||x.method==='none'))).sort((a,b)=>String(a.created).localeCompare(String(b.created))); }
+function lumpSheet(){
+  const t=trip(sheet.trip), p=t&&t.parts.find(x=>x.id===sheet.part), pl=p&&planOf(t,ownerKey(t,p)); if(!pl){ sheet=null; return ''; }
+  const v=+(sheet.v||0), split=v>0?splitPayment(pl.parts,v):[];
+  return wrap('lump','lt',`<span class="grab" aria-hidden="true"></span><div class="row"><div class="col"><span id="lt" style="font-size:1.1765rem;font-weight:700;letter-spacing:-.02em">Put in a one-off</span><span class="cap muted">${esc(t.place)} · on top of your ${money(pl.amt)} ${PER[pl.freq]}</span></div><button class="round" style="box-shadow:none;background:var(--surface-page)" data-act="closeSheet" aria-label="Close">${I(IC.close,18,2.4)}</button></div>
+  <div class="money" style="height:56px;background:#fff;border:1.5px solid var(--line-control)"><span class="b muted">£</span><input id="lamt2" inputmode="decimal" enterkeyhint="done" placeholder="0" value="${sheet.v||''}" aria-label="Amount you put in"></div>
+  <div class="card" style="padding:4px 14px;background:var(--surface-page);box-shadow:none"><p class="cap muted b" style="margin:10px 0 4px">Where it goes: bookings first</p>${split.length?split.map((x,i)=>`<div class="row" style="padding:9px 0;${i?'border-top:1px solid var(--line-subtle)':''}"><span class="sm b" style="flex:1">${esc(x.p.name)}</span><span class="sm b">${money(x.amount)}</span></div>`).join(''):`<div class="cap muted" style="padding:10px 0">Type an amount to see how it’s shared.</div>`}</div>
+  <button class="btn" data-act="doLump" ${busy?'disabled':''}>Log it</button><span class="cap muted">Log it once you’ve moved it in your bank. Bagsy never moves money.</span>`);
+}
 function savingSheet(){
   const t=trip(sheet.trip), p=t&&t.parts.find(x=>x.id===sheet.part); if(!p){ sheet=null; return ''; }
   const d=sheet.draft, ownerName=nameOf(t,ownerKey(t,p)), theirs=!isMine(p);
   const rem=Math.max(0,p.cost-p.saved), dates=payDates(d.freq,p.due), n=dates.length, sugg=suggest(p,d.freq), dl=depLeft(p);
-  const amt=d.amt||sugg, k=Math.ceil(rem/amt), planned=Math.min(amt*n,rem);
+  const sp=sheetPlanParts(t,p,d), anc=anchorFor(d.freq,d.payday||payDayOf(d.freq,null)), oo=d.oneoffs||[], psugg=sp.length?suggestPlan(sp,d.freq,anc,oo):sugg;
+  const amt=d.amt||psugg, k=Math.ceil(rem/amt), planned=Math.min(amt*n,rem), alloc=allocate(sp,amt,d.freq,anc,oo);
   let outcome,col;
   if(!rem){ outcome='Already packed. Nothing left to save.'; col='var(--ok)'; }
   else if(!n){ outcome='The due date has passed or is this week. Log what you have, or move the date.'; col='var(--behind)'; }
@@ -750,22 +853,35 @@ function savingSheet(){
     <label class="cap muted" for="pName">Name</label><input id="pName" class="field" data-bind="name" value="${esc(d.name)}">
     <label class="cap muted" for="pCost">Cost</label><div class="money" style="height:48px;background:#fff;border:1.5px solid var(--line-control)"><span class="b muted">£</span><input id="pCost" inputmode="decimal" data-bind="cost" value="${d.cost}"></div>
     <label class="cap muted" for="pDue">Needed by</label><input id="pDue" type="date" class="field" data-bind="due" value="${d.due}">
-    <label class="row" style="min-height:44px"><span class="col"><span class="b">Deposit first</span><span class="cap muted">Pay part of it earlier, the rest by the date above</span></span><input type="checkbox" class="switch" id="pDepOn" ${d.depOn?'checked':''}></label>
-    ${d.depOn?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="col"><label class="cap muted" for="pDep">Deposit</label><div class="money" style="height:48px;background:#fff;border:1.5px solid var(--line-control)"><span class="b muted">£</span><input id="pDep" inputmode="decimal" data-bind="dep" value="${esc(d.dep)}"></div></div><div class="col"><label class="cap muted" for="pDepDue">Deposit by</label><input id="pDepDue" type="date" class="field" data-bind="depDue" value="${d.depDue}"></div></div>`:''}
+    <label class="row" style="min-height:44px"><span class="col"><span class="b">Pay in instalments</span><span class="cap muted">A deposit, or set payments by set dates, like Airbnb or Love Holidays</span></span><input type="checkbox" class="switch" id="pDepOn" ${d.depOn?'checked':''}></label>
+    ${d.depOn?`<div class="col" style="gap:8px">${(d.rows||[]).map((r,j)=>`<div class="col" style="gap:4px"><span class="row"><span class="cap muted b">${(d.rows.length>1?ORDN[j]+' payment':'Deposit')}</span>${d.rows.length>1?`<button class="link" style="padding:0;min-height:24px" data-irdel="${j}">Remove</button>`:''}</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="money" style="height:48px;background:#fff;border:1.5px solid var(--line-control)"><span class="b muted">£</span><input inputmode="decimal" data-ira="${j}" value="${esc(r.amount)}" placeholder="0" aria-label="${ORDN[j]} payment amount"></div><input type="date" class="field" data-ird="${j}" value="${r.due}" min="${iso(TODAY)}" aria-label="${ORDN[j]} payment by"></div></div>`).join('')}
+      ${(d.rows||[]).length<5?`<button class="link" style="align-self:flex-start;padding:0" data-act="irAdd">${I(IC.plus,14,2.6)} Add another payment</button>`:''}
+      <span class="cap muted" id="irRest">${instRest(d)}</span></div>`:''}
     ${owners.length>1?`<span class="cap muted">Who’s bagsying it</span><div class="seg">${owners.map(([id,l])=>`<button data-powner="${id}" aria-pressed="${d.owner===id}">${esc(l)}</button>`).join('')}</div>`:''}
     <button class="btn s" data-act="saveDetails">Save details</button><button class="link behind" data-act="deletePart" style="align-self:flex-start">${sheet.confirmDel?'Tap again to delete this part and its logged savings':'Delete this part'}</button></div></details>`;
   const plogs=t.logs.filter(l=>l.part_id===p.id).sort((a,b)=>a.created_at<b.created_at?1:-1);
   const logsBlock = plogs.length?`<div style="display:flex;flex-direction:column;gap:4px"><span class="b">Logged so far</span><div class="card sm" style="padding:2px 14px;background:var(--surface-page);box-shadow:none">${plogs.map((l,i)=>{ const ed=sheet.editLog===l.id, who=nameOf(t,l.user_id);
     return `<div style="padding:10px 0;${i?'border-top:1px solid var(--line-subtle)':''}">${ed?`<div class="col" style="gap:10px"><span class="cap muted">${fmt(D(localDay(l.created_at)),false)} · ${esc(who)}</span><div class="money" style="height:48px;background:#fff;border:1.5px solid var(--line-control)"><span class="b muted">£</span><input id="elamt" inputmode="decimal" enterkeyhint="done" value="${+l.amount}"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn s" data-act="saveLog">Save</button><button class="btn s sec" data-act="cancelLog">Cancel</button></div><button class="link behind" data-act="delLog" style="align-self:flex-start;padding:0">${sheet.confirmLogDel?'Tap again to delete this saving':'Delete this saving'}</button></div>`
       :`<div class="row"><span class="col"><span class="b">${money(+l.amount)}</span><span class="cap muted">${fmt(D(localDay(l.created_at)),false)} · ${esc(who)}</span></span><button class="link" data-editlog="${l.id}" style="flex:none">Edit</button></div>`}</div>`; }).join('')}</div></div>`:'';
+  if(!rem&&!theirs){ const via=p.method==='pot'||p.method==='account';
+    return wrap('saving','st',`<span class="grab" aria-hidden="true"></span><div class="row">${partIcon(p.name)}<div class="col"><span id="st" style="font-size:1.1765rem;font-weight:700;letter-spacing:-.02em">${theirs?esc(ownerName)+'’s saving':'How I’m saving'}</span><span class="cap muted">${esc(p.name)} · ${money(p.saved)} of ${money(p.cost)} · due ${fmt(D(p.due))} · <button class="link" data-act="editPart" style="padding:0;font:inherit;color:var(--ink);text-decoration:underline">Change</button></span></div><button class="round" style="box-shadow:none;background:var(--surface-page)" data-act="closeSheet" aria-label="Close">${I(IC.close,18,2.4)}</button></div>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px;background:var(--surface-page);box-shadow:none"><div class="row" style="justify-content:space-between"><span class="b">All saved</span>${PILL('ok','Packed',1)}</div><span class="sm">You’ve saved the full ${money(p.cost)} for ${esc(p.name)}. Nothing left to put aside.</span>${via?`<span class="cap muted">${p.method==='pot'?`You can stop the payments into ${p.into?esc(p.into):'your pot'} now.`:`You can cancel the standing order${p.into?' to '+esc(p.into):''} now.`}</span>`:''}</div>
+  ${logsBlock}${details}`); }
   return wrap('saving','st',`<span class="grab" aria-hidden="true"></span><div class="row">${partIcon(p.name)}<div class="col"><span id="st" style="font-size:1.1765rem;font-weight:700;letter-spacing:-.02em">${theirs?esc(ownerName)+'’s saving':'How I’m saving'}</span><span class="cap muted">${esc(p.name)} · ${money(p.saved)} of ${money(p.cost)} · due ${fmt(D(p.due))} · <button class="link" data-act="editPart" style="padding:0;font:inherit;color:var(--ink);text-decoration:underline">Change</button></span></div><button class="round" style="box-shadow:none;background:var(--surface-page)" data-act="closeSheet" aria-label="Close">${I(IC.close,18,2.4)}</button></div>
   ${theirs?`<div class="notice">${I(IC.lock,18,2)}<span>This is ${esc(ownerName)}’s part, so ${esc(ownerName)} sets how it’s saved. ${p.method==='none'?'They haven’t set it up yet.':p.method==='paid'?'It’s paid in full.':p.method==='adhoc'?'They’re saving as and when.':`They’re saving ${money(p.amt)} ${PER[p.freq]}.`} You can log a saving to help out.</span></div><button class="btn sec" data-log="${t.id}" data-for="${p.id}">Help ${esc(ownerName)} out</button>${logsBlock}${details}`:`
   <div role="radiogroup" aria-labelledby="mq" style="display:flex;flex-direction:column;gap:8px"><span id="mq" class="b">Where does the money go?</span>${methods.map(([id,nm,h,tag])=>`<button class="radio" role="radio" aria-checked="${d.method===id}" data-method="${id}"><span class="dot"></span><span class="col"><span class="b" style="font-size:0.9412rem">${nm}${tag?`<span class="tag">${tag}</span>`:''}</span><span class="cap muted">${h}</span></span></button>`).join('')}</div>
   ${d.method==='pot'||d.method==='account'?`<div style="display:flex;flex-direction:column;gap:12px"><span class="b">How often</span><div class="seg" role="group" aria-label="How often">${[['week','Weekly'],['fortnight','Fortnightly'],['month','Monthly']].map(([f,l])=>`<button data-freq="${f}" aria-pressed="${d.freq===f}">${l}</button>`).join('')}</div>
-  <div class="stepper"><button data-amt="-1" aria-label="Save £1 less">−</button><div class="col" style="text-align:center;align-items:center" aria-live="polite"><label class="amtin"><span aria-hidden="true">£</span><input id="samt" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Amount each time" value="${amt}" style="width:${String(amt).length+.6}ch"></label><span class="cap muted">${PER[d.freq]}, ${d.freq==='month'?'on the 27th':d.freq==='week'?'every Friday':'every other Friday'}</span></div><button data-amt="1" aria-label="Save £1 more">+</button></div>
-  <div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden;background:#E6E8E7">${(()=>{const tt=trip(p.trip_id)||trip(UI.screen&&UI.screen.id)||(A.trips||[]).find(x=>x.parts.some(q=>q.id===p.id)),cc=tt?colOf(ownerKey(tt,p),tt):'var(--brass)';return `<span style="flex:${Math.max(p.saved,0.01)};background:${cc}"></span><span style="flex:${planned||0.01};background:${cc};opacity:.4"></span>`})()}<span style="flex:${Math.max(rem-planned,0)}"></span></div>${depLine?`<span class="sm b" style="color:${col}">${depLine}</span>`:''}<span class="sm b" style="color:${col}">${outcome}</span>${n?`<span class="cap muted">${n} payment${n===1?'':'s'} ${d.freq==='week'?'every Friday':d.freq==='fortnight'?'every other Friday':'monthly'}, first on ${fmt(dates[0])}.</span>`:''}${amt!==sugg&&n?`<button class="link" style="align-self:flex-start;padding:4px 0" data-act="sugg">Use the suggested ${money(sugg)} ${PER[d.freq]}</button>`:''}</div></div>`:''}
+  <label class="row" style="justify-content:space-between;min-height:44px"><span class="b">${d.freq==='month'?'Pay day':'Pay day each '+(d.freq==='week'?'week':'fortnight')}</span><span class="pick"><select id="payday" class="field" style="width:calc(${(d.freq==='month'?ORD(d.payday||27):WDAY[d.payday??5]).length}ch + 50px)">${d.freq==='month'?Array.from({length:31},(_,i)=>i+1).map(n=>`<option value="${n}" ${n===(d.payday||27)?'selected':''}>${ORD(n)}${n>28?' (or last day)':''}</option>`).join(''):[1,2,3,4,5,6,0].map(n=>`<option value="${n}" ${n===(d.payday??5)?'selected':''}>${WDAY[n]}</option>`).join('')}</select>${I('M6 9l6 6 6-6',16,2.2)}</span></label>
+  <div class="stepper"><button data-amt="-1" aria-label="Save £1 less">−</button><div class="col" style="text-align:center;align-items:center" aria-live="polite"><label class="amtin"><span aria-hidden="true">£</span><input id="samt" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" aria-label="Amount each time" value="${amt}" style="width:${String(amt).length+.6}ch"></label><span class="cap muted">${PER[d.freq]}, ${payWhen(d.freq,anc)}</span></div><button data-amt="1" aria-label="Save £1 more">+</button></div>
+  <div class="card" style="padding:4px 14px;background:var(--surface-page);box-shadow:none"><p class="cap muted b" style="margin:10px 0 4px">${sp.length>1?`One payment covers all ${sp.length} of your parts: bookings first, then spending`:'What it covers'}</p>${alloc.length?alloc.map((x,i)=>`<div class="row" style="padding:9px 0;${i?'border-top:1px solid var(--line-subtle)':''}"><span class="col" style="flex:1"><span class="sm b">${esc(x.p.name)}${x.label?' · '+x.label:''}</span><span class="cap muted">${money(x.need)} by ${fmt(D(x.due),false)}</span></span>${x.got>=x.need-0.5?`<span class="cap ok b" style="text-align:right">Covered by<br>${fmt(x.hit,false)}${x.one?'<br><span class="muted" style="font-weight:500">with your one-off</span>':''}</span>`:!payDates(d.freq,x.due,anc).length?`<span class="col" style="align-items:flex-end;gap:4px">${PILL('behind',money(Math.round(x.need-x.got))+' short')}<span class="cap muted">No pay day before. Put in a one-off.</span></span>`:PILL('behind',money(Math.round(x.need-x.got))+' short')}</div>`).join(''):`<div class="sm" style="padding:10px 0">Nothing left to save.</div>`}</div>
+  <div style="display:flex;flex-direction:column;gap:8px"><span class="b">Money coming up</span>${oo.length?`<div class="card sm" style="padding:2px 14px;background:var(--surface-page);box-shadow:none">${oo.map((o,i)=>`<div class="row" style="padding:10px 0;${i?'border-top:1px solid var(--line-subtle)':''}"><span class="col" style="flex:1"><span class="b">${money(o.amount)}</span><span class="cap muted">${fmt(D(o.date),false)}${D(o.date)<=TODAY?' · we’ll ask if it went in':''}</span></span><button class="link" data-oodel="${i}">Remove</button></div>`).join('')}</div>`:''}
+  ${sheet.ooAdd?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="money" style="height:48px;background:#fff;border:1.5px solid var(--line-control)"><span class="b muted">£</span><input id="ooAmt" inputmode="decimal" placeholder="300" aria-label="One-off amount"></div><input id="ooDate" type="date" class="field" aria-label="When" value="${iso(addDays(TODAY,30))}"></div><button class="btn s" data-act="ooSave">Add to my plan</button>`:`<button class="link" style="align-self:flex-start;padding:0" data-act="ooAdd">${I(IC.plus,14,2.6)} Add money you’re expecting</button>`}
+  <span class="cap muted" style="margin-top:-2px">A bonus or overtime later on? Add it and the plan counts on it. We’ll ask on the day if it went in.</span></div>
+  ${alloc.some(x=>x.got<x.need-0.5)&&!oo.length?`<span class="cap behind b">Short at this rate. Expecting a bonus? Add it above.</span>`:''}
+  ${alloc.some(x=>x.got<x.need-0.5)&&amt<psugg?`<button class="link" style="align-self:flex-start;padding:4px 0" data-act="sugg">Use ${money(psugg)} ${PER[d.freq]} to cover everything in time</button>`:''}
+  ${sp.length&&alloc.some(x=>x.got<x.need)?`<button class="btn s sec" data-act="lump">${I(IC.plus,14,2.6)} Put in a one-off now</button><span class="cap muted" style="margin-top:-4px">Overtime or a bonus? It goes to bookings first, then spending.</span>`:''}</div>`:''}
   ${d.method==='adhoc'&&rem?`<div class="notice">${I(IC.bulb,20,2)}<span>No schedule, that’s fine. To be ready by ${fmt(D(p.due),false)} you’d need about <b>${money(Math.ceil(rem/Math.max(1,weeksTo(p.due))))} a week</b>${dl&&D(p.depositDue)>=TODAY?`, and ${money(dl)} by ${fmt(D(p.depositDue),false)} for the deposit`:''}.</span></div>`:''}
-  ${dl&&d.method!=='paid'?`<div class="notice">${I(IC.tick,18,2.4)}<div class="col" style="gap:6px"><span>Already paid the ${money(p.deposit)} deposit?</span><button class="link" style="padding:0;color:var(--ink);align-self:flex-start" data-log="${t.id}" data-for="${p.id}" data-amt0="${dl}">Log ${money(dl)} for the deposit</button></div></div>`:''}
+  ${dl&&d.method!=='paid'?`<div class="notice">${I(IC.tick,18,2.4)}<div class="col" style="gap:6px"><span>Already paid the ${money(p.deposit)} ${earlyRows(p).length>1?'1st payment':'deposit'}?</span><button class="link" style="padding:0;color:var(--ink);align-self:flex-start" data-log="${t.id}" data-for="${p.id}" data-amt0="${dl}">Log ${money(dl)} for the ${earlyRows(p).length>1?'1st payment':'deposit'}</button></div></div>`:''}
   ${rem&&d.method!=='paid'?`<div class="notice">${I(IC.bulb,20,2)}<div class="col" style="gap:6px"><span>${p.saved?'Put more aside before you set this up?':'Already saved some towards this?'} Log it once and the plan above works out the rest from there.</span><button class="link" style="padding:0;color:var(--ink);align-self:flex-start" data-log="${t.id}" data-for="${p.id}">Log what I’ve already saved</button></div></div>`:''}
   ${d.method==='paid'&&rem?`<div class="notice">${I(IC.tick,18,2.4)}<span>Saving this logs the last ${money(rem)} so the part shows as packed.</span></div>`:''}
   ${d.method!=='paid'?`<div style="display:flex;flex-direction:column;gap:8px"><label class="b" for="into">Saving into</label><input id="into" class="field" value="${esc(d.into)}" placeholder="Pot or account name"><span class="cap muted">Your own account. ${pt?esc(pt.name)+' sees':'Others see'} the name, never the balance.</span></div>
@@ -831,6 +947,8 @@ const ownerFields = (t,key) => key&&key.startsWith('partner:') ? { owner:null, f
 
 async function logSaving(tid,pid,amt,checkDue){
   const t=trip(tid), p=t.parts.find(x=>x.id===pid); if(!p||!(amt>0)) return;
+  const pl=checkDue&&planOf(t,ownerKey(t,p));
+  if(pl&&pl.parts.length>1&&pl.parts.includes(p)) return logPlan(t,pl,amt,checkDue);
   busy=true; renderLayer();
   try{
     const log = await api.addLog({ trip_id:tid, part_id:pid, amount:amt, check_date:checkDue||null });
@@ -840,6 +958,16 @@ async function logSaving(tid,pid,amt,checkDue){
     busy=false; sheet=null; await reload();
     const pt=partnerOf(t);
     showToast(`Logged. ${esc(p.name)} is now ${money(Math.min(saved,p.cost))} of ${money(p.cost)}.${pt&&pt.joined?' '+esc(pt.name)+' will see it.':''}`, async()=>{ await api.deleteLog(log.id); await api.deleteActivity(act.id); if(checkDue) await api.deleteReply(pid,checkDue); await reload(); });
+  }catch(e){ busy=false; renderLayer(); fail(e); }
+}
+async function logPlan(t,pl,amt,checkDue){
+  const split=splitPayment(pl.parts,amt); busy=true; renderLayer();
+  try{ const logs=[]; for(const x of split) logs.push(await api.addLog({ trip_id:t.id, part_id:x.p.id, amount:x.amount, check_date:checkDue||null }));
+    const names=split.map(x=>x.p.name), list=names.length>1?names.slice(0,-1).join(', ')+' and '+names[names.length-1]:names[0];
+    const act=await api.addActivity(t.id,'log',{ part:list, amount:amt, owner:user.id, split:split.map(x=>({part:x.p.name,amount:x.amount})), check:!!checkDue });
+    if(checkDue) await api.reply(t.id,pl.rep.id,checkDue,'yes');
+    busy=false; sheet=null; await reload(); const pt=partnerOf(t);
+    showToast(`Logged ${money(amt)}: ${split.map(x=>money(x.amount)+' to '+esc(x.p.name)).join(', ')}.${pt&&pt.joined?' '+esc(pt.name)+' will see it.':''}`, async()=>{ for(const l of logs) await api.deleteLog(l.id); await api.deleteActivity(act.id); if(checkDue) await api.deleteReply(pl.rep.id,checkDue); await reload(); });
   }catch(e){ busy=false; renderLayer(); fail(e); }
 }
 async function share(t){
@@ -862,20 +990,22 @@ document.addEventListener('click',async e=>{
   if(ds.tab){ UI.firstPreview=false; UI.tab=ds.tab; UI.screen={name:'tabs'}; render(); view.scrollTop=0; return; }
   if(ds.open){ UI.screen={name:'trip',id:ds.open}; render(); view.scrollTop=0; return; }
   if(ds.gopart){ const [tid,pid]=ds.gopart.split('|'); UI.screen={name:'trip',id:tid}; render(); view.scrollTop=0; const t=trip(tid), p=t&&t.parts.find(x=>x.id===pid); if(!p) return; ds.part=pid; }
-  if(ds.part){ const t=trip(UI.screen.id), p=t.parts.find(x=>x.id===ds.part); sheet={type:'saving',trip:t.id,part:p.id,draft:{method:p.method==='none'?'pot':p.method,freq:p.freq,amt:p.amt,into:p.into,checks:p.checks,name:p.name,cost:p.cost,due:p.due,owner:ownerKey(t,p),depOn:p.deposit>0,dep:p.deposit||'',depDue:p.depositDue||iso(addDays(TODAY,14))}}; renderLayer(); return; }
+  if(ds.part){ const t=trip(UI.screen.id), p=t.parts.find(x=>x.id===ds.part), pl=planOf(t,ownerKey(t,p)), fq=pl?pl.freq:p.freq; sheet={type:'saving',trip:t.id,part:p.id,draft:{method:p.method==='none'?(pl?pl.method:'pot'):p.method,freq:fq,amt:pl?pl.amt:p.amt,payday:payDayOf(fq,pl?pl.scheduleFrom:(SCHED(p)?p.scheduleFrom:null)),oneoffs:pl?[...pl.oneoffs]:[],into:pl?pl.into:p.into,checks:pl?pl.checks:p.checks,name:p.name,cost:p.cost,due:p.due,owner:ownerKey(t,p),depOn:p.deposit>0,dep:p.deposit||'',depDue:p.depositDue||iso(addDays(TODAY,14)),rows:(p.instalments||(p.deposit>0?[{amount:p.deposit,due:p.depositDue||iso(addDays(TODAY,14))}]:[])).map(r=>({amount:String(r.amount),due:r.due})),hadInst:!!p.instalments}}; renderLayer(); return; }
   if(ds.log){ const t=trip(ds.log); const pick=ds.for||(t.parts.find(x=>ownerKey(t,x)===(ds.who||user.id)&&x.saved<x.cost)||{}).id; sheet={type:'log',trip:t.id,draft:{part:pick,amt:ds.amt0?Math.round(+ds.amt0*100)/100:''}}; renderLayer(); return; }
   if(ds.eat&&plan){ plan.eat=ds.eat; render(); return; }
   if(ds.eatuse&&plan){ plan.parts[+ds.eati].cost=String(ds.eatuse); render(); return; }
   if(ds.lpart){ sheet.draft.part=ds.lpart; renderLayer(); return; }
   if(ds.lq){ sheet.draft.amt=+ds.lq; renderLayer(); return; }
   if(ds.method){ sheet.draft.method=ds.method; renderLayer(); return; }
-  if(ds.freq){ sheet.draft.freq=ds.freq; sheet.draft.amt=0; renderLayer(); return; }
+  if(ds.irdel!==undefined&&sheet&&sheet.draft){ sheet.draft.rows.splice(+ds.irdel,1); sheet.open=true; renderLayer(); return; }
+  if(ds.oodel!==undefined&&sheet&&sheet.draft){ sheet.draft.oneoffs=(sheet.draft.oneoffs||[]).filter((_,i)=>i!==+ds.oodel); sheet.draft.amt=0; renderLayer(); return; }
+  if(ds.freq){ const was=sheet.draft.freq; sheet.draft.freq=ds.freq; if((was==='month')!==(ds.freq==='month')) sheet.draft.payday=ds.freq==='month'?27:5; sheet.draft.amt=0; renderLayer(); return; }
   if(ds.powner){ sheet.draft.owner=ds.powner; sheet.open=true; renderLayer(); return; }
   if(ds.apowner){ sheet.draft.owner=ds.apowner; renderLayer(); return; }
   if(ds.skind){ sheet.draft.kind=ds.skind; renderLayer(); return; }
   if(ds.snights){ sheet.draft.nights=Math.min(60,Math.max(1,sheet.draft.nights+(+ds.snights))); renderLayer(); return; }
   if(ds.editlog){ sheet.editLog=ds.editlog; sheet.confirmLogDel=false; renderLayer(); setTimeout(()=>{ const x=document.getElementById('elamt'); if(x){ x.focus(); x.select(); } },50); return; }
-  if(ds.amt){ const s=sheet, t=trip(s.trip), p=t.parts.find(x=>x.id===s.part); const cur=s.draft.amt||suggest(p,s.draft.freq); s.draft.amt=Math.max(1,cur+(+ds.amt)); renderLayer(); return; }
+  if(ds.amt){ const s=sheet, t=trip(s.trip), p=t.parts.find(x=>x.id===s.part); const cur=s.draft.amt||suggestPlan(sheetPlanParts(t,p,s.draft),s.draft.freq,anchorFor(s.draft.freq,s.draft.payday)); s.draft.amt=Math.max(1,cur+(+ds.amt)); renderLayer(); return; }
   if(ds.yes){ const c=dueChecks().find(x=>x.part===ds.yes&&x.due===ds.due); if(c) logSaving(c.trip,c.part,c.amt,c.due); return; }
   if(ds.notyet){ const c=dueChecks().find(x=>x.part===ds.notyet&&x.due===ds.due); if(!c) return; try{ await api.reply(c.trip,c.part,c.due,'notyet'); await reload(); showToast('No problem. We’ll ask again on Monday.', async()=>{ await api.deleteReply(c.part,c.due); await reload(); }); }catch(err){ fail(err); } return; }
   if(ds.fvibe&&find){ find.vibe=ds.fvibe; render(); return; }
@@ -950,18 +1080,32 @@ document.addEventListener('click',async e=>{
     case 'addPlanPart': { const n=document.getElementById('newName').value.trim(), c=+document.getElementById('newCost').value.replace(/[^\d.]/g,''); if(n){ plan.parts.push({name:n,cost:c||0,on:true,owner:'me',due:iso(addDays(D(plan.start),-14))}); plan.adding=false; render(); } break; }
     case 'create': createTrip(); break;
     case 'closeSheet': sheet=null; renderLayer(); break;
+    case 'irAdd': { const d=sheet.draft, last=d.rows[d.rows.length-1]; d.rows.push({amount:'',due:iso(addDays(D(last&&last.due||iso(TODAY)),30))}); sheet.open=true; renderLayer(); break; }
+    case 'ooAdd': sheet.ooAdd=true; renderLayer(); setTimeout(()=>{ const x=document.getElementById('ooAmt'); if(x) x.focus(); },60); break;
+    case 'ooSave': { const a=+String(document.getElementById('ooAmt').value).replace(/[^\d.]/g,''), dt=document.getElementById('ooDate').value; if(!(a>0)||!dt){ document.getElementById('ooAmt').focus(); break; }
+      sheet.draft.oneoffs=[...(sheet.draft.oneoffs||[]),{amount:Math.round(a*100)/100,date:dt}].sort((x,y)=>x.date.localeCompare(y.date)); sheet.ooAdd=false; sheet.draft.amt=0; renderLayer(); break; }
+    case 'lump': { const t=trip(sheet.trip), p=t.parts.find(x=>x.id===sheet.part); sheet={type:'lump',trip:t.id,part:p.id}; renderLayer(); setTimeout(()=>{ const x=document.getElementById('lamt2'); if(x) x.focus(); },80); break; }
+    case 'doLump': { const t=trip(sheet.trip), p=t.parts.find(x=>x.id===sheet.part), v=+String(document.getElementById('lamt2').value).replace(/[^\d.]/g,''); if(!(v>0)){ document.getElementById('lamt2').focus(); break; }
+      const pl=planOf(t,ownerKey(t,p)); if(pl) logPlan(t,pl,Math.round(v*100)/100,null); break; }
     case 'sugg': sheet.draft.amt=0; renderLayer(); break;
-    case 'saveSaving': { const t=trip(sheet.trip), p=t.parts.find(x=>x.id===sheet.part), d=sheet.draft;
-      const amt=d.method==='pot'||d.method==='account'?(d.amt||suggest(p,d.freq)):0, rem=Math.max(0,p.cost-p.saved);
+    case 'saveSaving': { const t=trip(sheet.trip), p=t.parts.find(x=>x.id===sheet.part), d=sheet.draft, rem=Math.max(0,p.cost-p.saved);
       busy=true; renderLayer();
-      try{ await api.updatePart(p.id,{ method:d.method, freq:d.freq, amount:amt, into_label:d.into||'', checks:!!d.checks, schedule_from:iso(TODAY) });
-        if(d.method==='paid'&&rem>0){ await api.addLog({ trip_id:t.id, part_id:p.id, amount:rem }); await api.addActivity(t.id,'packed',{ part:p.name, amount:p.cost }); }
-        else await api.addActivity(t.id,'plan',{ part:p.name, desc: d.method==='adhoc'?'as and when':d.method==='paid'?'paid in full':money(amt)+' '+PER[d.freq] });
+      try{
+        if(SCHED(d)){ const sp=sheetPlanParts(t,p,d), anc=anchorFor(d.freq,d.payday||payDayOf(d.freq,null)), amt=d.amt||suggestPlan(sp,d.freq,anc);
+          const first=iso(firstPay(d.freq,addDays(TODAY,-1),anc));
+          const oo=d.oneoffs||[], hadOO=sp.some(x=>x.oneoffs&&x.oneoffs.length);
+          for(const x of sp) await api.updatePart(x.id,{ method:d.method, freq:d.freq, amount:amt, into_label:d.into||'', checks:!!d.checks, schedule_from:first, ...(oo.length||hadOO?{oneoffs:oo.length?oo:null}:{}) });
+          await api.addActivity(t.id,'plan',{ part:sp.length>1?sp.map(x=>x.name).join(', ').replace(/, ([^,]*)$/,' and $1'):p.name, desc:money(amt)+' '+PER[d.freq]+', '+payWhen(d.freq,anc) }); }
+        else { await api.updatePart(p.id,{ method:d.method, amount:0, into_label:d.into||'', checks:false, schedule_from:iso(TODAY) });
+          if(d.method==='paid'&&rem>0){ await api.addLog({ trip_id:t.id, part_id:p.id, amount:rem }); await api.addActivity(t.id,'packed',{ part:p.name, amount:p.cost }); }
+          else await api.addActivity(t.id,'plan',{ part:p.name, desc: d.method==='adhoc'?'as and when':'paid in full' }); }
         busy=false; sheet=null; await reload(); const pt=partnerOf(t); showToast(`Saved.${pt&&pt.joined?' '+esc(pt.name)+' sees the plan, never your balance.':''}`); }catch(err){ busy=false; renderLayer(); fail(err); } break; }
     case 'saveDetails': { const t=trip(sheet.trip), p=t.parts.find(x=>x.id===sheet.part), d=sheet.draft; const cost=+String(document.getElementById('pCost').value).replace(/[^\d.]/g,''), name=document.getElementById('pName').value.trim()||p.name, due=document.getElementById('pDue').value||p.due;
-      const dep=d.depOn?Math.max(0,+String(d.dep).replace(/[^\d.]/g,'')||0):0, dc=cost>=0?cost:p.cost;
-      if(dep&&dep>=dc){ showToast('Make the deposit less than the full cost.'); break; }
-      try{ await api.updatePart(p.id,{ name, cost:dc, due, deposit:dep, deposit_due:dep?(d.depDue||null):null, ...ownerFields(t,d.owner) }); sheet=null; await reload(); showToast('Part updated.'); }catch(err){ fail(err); } break; }
+      const dc=cost>=0?cost:p.cost, rows=d.depOn?(d.rows||[]).map(r=>({amount:Math.round((+String(r.amount).replace(/[^\d.]/g,'')||0)*100)/100,due:r.due})).filter(r=>r.amount>0&&r.due).sort((a,b)=>a.due.localeCompare(b.due)):[];
+      const sum=rows.reduce((a,r)=>a+r.amount,0); if(rows.length&&sum>=dc){ showToast('Make the payments less than the full cost.'); break; }
+      if(rows.some(r=>r.due>due)){ showToast('Each payment needs to be before the Needed by date.'); break; }
+      const inst=rows.length>1||d.hadInst?{instalments:rows.length>1?rows:null}:{};
+      try{ await api.updatePart(p.id,{ name, cost:dc, due, deposit:rows.length?rows[0].amount:0, deposit_due:rows.length?rows[0].due:null, ...inst, ...ownerFields(t,d.owner) }); sheet=null; await reload(); showToast('Part updated.'); }catch(err){ fail(err); } break; }
     case 'deletePart': if(!sheet.confirmDel){ sheet.confirmDel=true; sheet.open=true; renderLayer(); break; } try{ await api.deletePart(sheet.part); sheet=null; await reload(); showToast('Part deleted.'); }catch(err){ fail(err); } break;
     case 'doLog': { const v=+String(document.getElementById('lamt').value).replace(/[^\d.]/g,''); if(v>0) logSaving(sheet.trip,sheet.draft.part,Math.round(v*100)/100); else document.getElementById('lamt').focus(); break; }
     case 'editPart': { sheet.open=true; renderLayer(); setTimeout(()=>{ const x=document.getElementById('pdet'); if(x) x.scrollIntoView({behavior:'smooth',block:'start'}); },50); } break;
@@ -1033,10 +1177,12 @@ document.addEventListener('input',e=>{
   if(t.dataset.had!==undefined&&plan) plan.parts[+t.dataset.had].had=t.value.replace(/[^\d.]/g,'');
   if(t.dataset.dep!==undefined&&plan) plan.parts[+t.dataset.dep].dep=t.value.replace(/[^\d]/g,'');
   if(t.dataset.depdue!==undefined&&plan&&t.value) plan.parts[+t.dataset.depdue].depDue=t.value;
+  if(t.id==='lamt2'&&sheet&&sheet.type==='lump'){ sheet.v=t.value.replace(/[^\d.]/g,''); const pos=t.selectionStart; renderLayer(); const n=document.getElementById('lamt2'); if(n){ n.focus(); try{n.setSelectionRange(pos,pos);}catch(_){} } }
   if(t.id==='samt'&&sheet){ t.value=t.value.replace(/[^\d.]/g,''); t.style.width=(Math.max(1,t.value.length)+.6)+'ch'; }
   if(t.id==='shint'){ UI.shint=UI.shint||{}; UI.shint[t.dataset.strip]=t.value; }
   if(t.id==='into'&&sheet) sheet.draft.into=t.value;
   if(t.dataset.bind&&sheet&&sheet.draft) sheet.draft[t.dataset.bind]=t.value;
+  if(sheet&&sheet.draft&&sheet.draft.rows&&(t.dataset.ira!==undefined||t.dataset.ird!==undefined||t.dataset.bind==='cost'||t.dataset.bind==='due')){ if(t.dataset.ira!==undefined) sheet.draft.rows[+t.dataset.ira].amount=t.value; if(t.dataset.ird!==undefined) sheet.draft.rows[+t.dataset.ird].due=t.value; const r=document.getElementById('irRest'); if(r) r.textContent=instRest(sheet.draft); }
   if(t.id==='nm'&&sheet) sheet.name=t.value;
   if(t.id==='nm2'&&sheet) sheet.name=t.value;
   if(t.id==='joinCode'&&sheet) sheet.val=t.value;
@@ -1047,8 +1193,9 @@ document.addEventListener('change',e=>{
   if(t.id==='withPartner'&&plan){ plan.withPartner=t.checked; render(); }
   if(t.id==='surprise'&&plan){ plan.surprise=t.checked; if(t.checked){ plan.withPartner=false; const co=coMembers(); if(co.length===1) plan.forUser=co[0]; } else plan.withPartner=true; render(); }
   if(t.id==='chk'&&sheet) sheet.draft.checks=t.checked;
+  if(t.id==='payday'&&sheet){ sheet.draft.payday=+t.value; sheet.draft.amt=0; renderLayer(); }
   if(t.id==='samt'&&sheet){ const v=Math.round(+t.value||0); if(v>=1) sheet.draft.amt=v; renderLayer(); }
-  if(t.id==='pDepOn'&&sheet){ sheet.draft.depOn=t.checked; sheet.open=true; renderLayer(); }
+  if(t.id==='pDepOn'&&sheet){ const d=sheet.draft; d.depOn=t.checked; if(t.checked&&!(d.rows||[]).length) d.rows=[{amount:'',due:iso(addDays(TODAY,14))}]; sheet.open=true; renderLayer(); }
   if(t.dataset.depon!==undefined&&plan){ const x=plan.parts[+t.dataset.depon]; x.depOn=t.checked; if(t.checked&&!x.depDue) x.depDue=iso(addDays(TODAY,14)); render(); }
   if(t.dataset.notify&&user&&A){ setNotify(t.dataset.notify,t.checked); }
   if(t.id==='start'&&plan) fixDues();
@@ -1168,5 +1315,17 @@ function checkReveal(){
   const x=A.forMe.find(y=>y.revealed_at&&(y.trip_id===want||!seen.includes(y.trip_id))); if(want) ls.set('bagsy-open-surprise',null);
   if(x) setTimeout(()=>showReveal(x),400);
 }
+
+/* drag a sheet's header down to close it */
+(function(){ let sh=null,hd=null,y0=0,dy=0,t0=0;
+  document.addEventListener('pointerdown',e=>{ const h=e.target.closest('.sheet > .row'); if(!h||!h.querySelector(':scope > [data-act="closeSheet"]')||e.target.closest('button,a,input')) return;
+    sh=h.closest('.sheet'); hd=h; y0=e.clientY; dy=0; t0=Date.now(); sh.classList.add('dragging'); try{h.setPointerCapture(e.pointerId);}catch(_){} },{passive:true});
+  document.addEventListener('pointermove',e=>{ if(!sh) return; dy=Math.max(0,e.clientY-y0); sh.style.transform=`translateY(${dy}px)`; },{passive:true});
+  const end=()=>{ if(!sh) return; const s=sh, fast=dy>40&&(Date.now()-t0)<250; s.classList.remove('dragging'); s.classList.add('letgo');
+    if(dy>120||fast){ s.style.transform='translateY(100%)'; setTimeout(()=>{ const b=s.querySelector('[data-act="closeSheet"]'); if(b) b.click(); },180); }
+    else { s.style.transform=''; setTimeout(()=>s.classList.remove('letgo'),240); }
+    sh=null; hd=null; };
+  document.addEventListener('pointerup',end); document.addEventListener('pointercancel',end);
+})();
 
 }
